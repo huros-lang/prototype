@@ -126,7 +126,7 @@ functions:
     output: |
       complete
   - name: create
-    signature: export function bufferedreader of (R, A) create(take R source, take A allocator, unsignedinteger capacity = 65536) fails A.failure where R is reader, A is memory.allocator
+    signature: export function bufferedreader of (R, A) create(take R source, take A allocator, unsignedinteger capacity = 65536) from source, allocator fails A.failure where R is reader, A is memory.allocator
     semantics: A buffered reader over `source`.
     errors: "`A.failure` when the buffer cannot be allocated."
     complexity: constant

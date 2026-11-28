@@ -197,7 +197,7 @@ functions:
     output: |
       true
   - name: resolve
-    signature: export function collections.list of (socketaddress, A) resolve(string host, unsignedinteger16 port, take A allocator) fails io.error where A is memory.allocator
+    signature: export function collections.list of (socketaddress, A) resolve(string host, unsignedinteger16 port, take A allocator) from allocator fails io.error where A is memory.allocator
     semantics: The addresses of a host name, through the system's resolver.
     errors: "`notfound` for unknown names and other `io.error` values."
     complexity: one resolver query

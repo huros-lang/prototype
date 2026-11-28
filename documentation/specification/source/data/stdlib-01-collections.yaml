@@ -35,7 +35,7 @@ types:
     semantics: The error reported when a `fixedlist` has no room.
 functions:
   - name: create
-    signature: export function list of (T, A) create(take A allocator) where T is type, A is memory.allocator
+    signature: export function list of (T, A) create(take A allocator) from allocator where T is type, A is memory.allocator
     semantics: Creates an empty list. Called through a type call such as `list of integer (memory.heap)`.
     errors: none
     complexity: constant
@@ -240,7 +240,7 @@ functions:
     output: |
       3
   - name: create
-    signature: export function map of (K, V, A) create(take A allocator, hashing.key seed = hashing.fixedkey) where K is hashing.hashable, V is type, A is memory.allocator
+    signature: export function map of (K, V, A) create(take A allocator, hashing.key seed = hashing.fixedkey) from allocator where K is hashing.hashable, V is type, A is memory.allocator
     semantics: Creates an empty map. With the default seed, hashing is deterministic; programs that store keys chosen by others pass `random.hashkey()` so that an attacker cannot force collisions.
     errors: none
     complexity: constant
@@ -340,7 +340,7 @@ functions:
     output: |
       0
   - name: create
-    signature: export function set of (T, A) create(take A allocator, hashing.key seed = hashing.fixedkey) where T is hashing.hashable, A is memory.allocator
+    signature: export function set of (T, A) create(take A allocator, hashing.key seed = hashing.fixedkey) from allocator where T is hashing.hashable, A is memory.allocator
     semantics: Creates an empty set.
     errors: none
     complexity: constant
@@ -380,7 +380,7 @@ functions:
     output: |
       true
   - name: create
-    signature: export function deque of (T, A) create(take A allocator) where T is type, A is memory.allocator
+    signature: export function deque of (T, A) create(take A allocator) from allocator where T is type, A is memory.allocator
     semantics: Creates an empty double-ended queue.
     errors: none
     complexity: constant
@@ -462,7 +462,7 @@ functions:
     output: |
       0
   - name: create
-    signature: export function priorityqueue of (T, A) create(take A allocator) where T is ordered, A is memory.allocator
+    signature: export function priorityqueue of (T, A) create(take A allocator) from allocator where T is ordered, A is memory.allocator
     semantics: Creates an empty priority queue.
     errors: none
     complexity: constant
@@ -555,7 +555,7 @@ functions:
     output: |
       0
   - name: create
-    signature: export function pool of (T, A) create(take A allocator) where T is type, A is memory.allocator
+    signature: export function pool of (T, A) create(take A allocator) from allocator where T is type, A is memory.allocator
     semantics: Creates an empty pool.
     errors: none
     complexity: constant

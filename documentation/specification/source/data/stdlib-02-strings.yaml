@@ -8,7 +8,7 @@ description: |
 types:
   text:
     declaration: export structure text of (A = memory.heapallocator) where A is memory.allocator
-    semantics: Owned, growable UTF-8 text. A `text` place is coerced to `string` where a string is expected.
+    semantics: Owned, growable UTF-8 text. A `text` place is coerced to `string` where a string is expected, and `text` is `equatable`, `ordered`, `hashing.hashable` and `printable` through the same functions as `string`.
   parseerror:
     declaration: |
       export enumeration parseerror
@@ -26,7 +26,7 @@ types:
     semantics: An iterable over the parts of a string between separators; its items are `string` views of the original text.
 functions:
   - name: create
-    signature: export function text of A create(take A allocator) where A is memory.allocator
+    signature: export function text of A create(take A allocator) from allocator where A is memory.allocator
     semantics: Creates empty text. Called through a type call such as `text(memory.heap)`.
     errors: none
     complexity: constant

@@ -4,7 +4,7 @@ availability: every target
 depends: [strings, memory]
 summary: A streaming reader and a writer for JSON text as defined by RFC 8259.
 description: |
-  The reader produces one event at a time and allocates nothing: keys and strings without escapes are views of the input, and strings with escapes are decoded into the caller's result region. The writer appends to a `strings.text`. Nesting deeper than 512 levels is reported as an error, so hostile input cannot exhaust the stack.
+  The reader produces one event at a time and allocates nothing: keys and strings are views of the input between the quotation marks, with escape sequences still in place, so events remain valid for as long as the input. `unescape` decodes such text into the caller's result region when the program needs it. The writer appends to a `strings.text`. Nesting deeper than 512 levels is reported as an error, so hostile input cannot exhaust the stack.
 types:
   jsonreader:
     declaration: export structure jsonreader
@@ -22,7 +22,7 @@ types:
           wholenumber(integer64 value)
           truthvalue(boolean value)
           empty
-    semantics: One element of the input; `truthvalue` is `true` or `false` and `empty` is the JSON `null` literal. Numbers without a fraction or exponent that fit in `integer64` are reported as `wholenumber`.
+    semantics: One element of the input; `key` and `text` hold the raw text between the quotation marks, `truthvalue` is `true` or `false`, and `empty` is the JSON `null` literal. Numbers without a fraction or exponent that fit in `integer64` are reported as `wholenumber`.
   jsonerror:
     declaration: |
       export enumeration jsonerror
@@ -53,9 +53,9 @@ functions:
   - name: next
     signature: export function optional of jsonevent next(edit jsonreader reader) from reader.input fails jsonerror
     semantics: The next event, or `none` at the end of a complete value.
-    errors: "`jsonerror` describing the first invalid character."
+    errors: "`jsonerror` describing the first invalid character, including an invalid escape sequence, which is validated even though it is not decoded."
     complexity: linear in the length of the event's text
-    allocation: the result region, only for strings with escapes
+    allocation: none
     safety: Events depend on the input text, not on the reader, so earlier events remain usable while reading continues.
     example: |
       variable reader = serialization.jsonreader("\{\"port\": 8080\}")
@@ -70,6 +70,17 @@ functions:
     output: |
       port
       8080
+  - name: unescape
+    signature: export function string unescape(string raw)
+    semantics: Decodes the escape sequences of a `key` or `text` payload, which the reader has already validated.
+    errors: none
+    complexity: linear
+    allocation: the result region
+    safety: none
+    example: |
+      print(serialization.unescape("tab\\tstop"))
+    output: |
+      tab	stop
   - name: create
     signature: export function jsonwriter of A create(edit strings.text of A output) from output where A is memory.allocator
     semantics: A writer that appends to `output`.

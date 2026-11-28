@@ -109,7 +109,7 @@ functions:
     output: |
       5
   - name: readentire
-    signature: export function collections.list of (unsignedinteger8, A) readentire(string path, take A allocator) fails io.error where A is memory.allocator
+    signature: export function collections.list of (unsignedinteger8, A) readentire(string path, take A allocator) from allocator fails io.error where A is memory.allocator
     semantics: The whole contents of a file. Allocator exhaustion is reported as `outofmemory`.
     errors: "`io.error` values, including `outofmemory`."
     complexity: linear in the file size

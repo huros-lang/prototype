@@ -36,10 +36,10 @@ types:
     declaration: export structure box of (T, A = heapallocator) where A is allocator
     semantics: Sole ownership of one value stored through an allocator; the value is destroyed and its memory released when the box is destroyed. `optional of box of T` has the size of an address.
   shared:
-    declaration: export structure shared of (T, A = heapallocator) where A is allocator
-    semantics: Shared ownership with a reference count, for one thread; neither sendable nor shareable. The value is destroyed when the last owner is destroyed. Cycles of `shared` values are never destroyed, which leaks but is not unsafe.
+    declaration: export structure shared of (T, A = heapallocator) where T is unanchored, A is allocator
+    semantics: Shared ownership with a reference count, for one thread; neither sendable nor shareable. The value must be `unanchored`. The value is destroyed when the last owner is destroyed. Cycles of `shared` values are never destroyed, which leaks but is not unsafe.
   atomicshared:
-    declaration: export structure atomicshared of (T, A = heapallocator) where A is allocator
+    declaration: export structure atomicshared of (T, A = heapallocator) where T is unanchored, A is allocator
     semantics: As `shared`, with an atomic count; sendable and shareable when T is shareable.
   cell:
     declaration: export structure cell of T
@@ -96,7 +96,7 @@ functions:
     output: |
       64
   - name: create
-    signature: export function box of (T, A) create(take A allocator, take T value) fails A.failure where T is type, A is allocator
+    signature: export function box of (T, A) create(take A allocator, take T value) from allocator, value fails A.failure where T is type, A is allocator
     semantics: Moves `value` into a new block from `allocator`.
     errors: "`A.failure` when the allocation fails."
     complexity: constant plus the cost of moving the value
@@ -123,7 +123,7 @@ functions:
     output: |
       inside
   - name: create
-    signature: export function shared of (T, A) create(take A allocator, take T value) fails A.failure where T is type, A is allocator
+    signature: export function shared of (T, A) create(take A allocator, take T value) from allocator fails A.failure where T is unanchored, A is allocator
     semantics: Moves `value` into a new block with a reference count of one.
     errors: "`A.failure` when the allocation fails."
     complexity: constant
@@ -136,32 +136,32 @@ functions:
     output: |
       2
   - name: share
-    signature: export function shared of (T, A) share(read shared of (T, A) owner) where T is type, A is allocator
+    signature: export function shared of (T, A) share(read shared of (T, A) owner) where T is unanchored, A is allocator
     semantics: A new owner of the same value; increments the count.
     errors: A count that would overflow traps with `T0002`.
     complexity: constant
     allocation: none
     safety: none
     example: |
-      constant first = memory.shared of string (memory.heap, "tree")
+      constant first = memory.shared of integer (memory.heap, 12)
       constant second = first.share()
-      print(second.contents())
+      print("{second.contents()}")
     output: |
-      tree
+      12
   - name: contents
-    signature: export function read T contents(read shared of (T, A) owner) from owner where T is type, A is allocator
+    signature: export function read T contents(read shared of (T, A) owner) from owner where T is unanchored, A is allocator
     semantics: A read loan of the shared value. Shared values are never edited in place; use a `cell` inside them for mutable state.
     errors: none
     complexity: constant
     allocation: none
     safety: The loan holds this owner, which keeps the value alive.
     example: |
-      constant owner = memory.shared of string (memory.heap, "leaf")
-      print(owner.contents())
+      constant owner = memory.shared of integer (memory.heap, 5)
+      print("{owner.contents()}")
     output: |
-      leaf
+      5
   - name: ownercount
-    signature: export function unsignedinteger ownercount(read shared of (T, A) owner) where T is type, A is allocator
+    signature: export function unsignedinteger ownercount(read shared of (T, A) owner) where T is unanchored, A is allocator
     semantics: The number of owners of the value.
     errors: none
     complexity: constant
@@ -173,7 +173,7 @@ functions:
     output: |
       1
   - name: create
-    signature: export function cell of T create(take T value) where T is type
+    signature: export function cell of T create(take T value) from value where T is type
     semantics: A cell holding `value`.
     errors: none
     complexity: constant

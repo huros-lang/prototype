@@ -19,23 +19,23 @@ types:
     declaration: export structure condition
     semantics: A condition variable used with a `guard`.
   once:
-    declaration: export structure once of T
+    declaration: export structure once of T where T is shareable and unanchored
     semantics: A value computed by the first caller and then shared.
   barrier:
     declaration: export structure barrier
     semantics: A meeting point for a fixed number of threads.
   sender:
-    declaration: export structure sender of (T, A = memory.heapallocator) where A is memory.allocator
-    semantics: The sending end of a bounded channel; it can be shared by several threads.
+    declaration: export structure sender of (T, A = memory.heapallocator) where T is sendable and unanchored, A is memory.allocator
+    semantics: The sending end of a bounded channel; it can be shared by several threads. Values sent must be `unanchored`, because the receiving end may outlive the sender's locals.
   receiver:
-    declaration: export structure receiver of (T, A = memory.heapallocator) where A is memory.allocator
+    declaration: export structure receiver of (T, A = memory.heapallocator) where T is sendable and unanchored, A is memory.allocator
     semantics: The receiving end of a bounded channel.
   closed:
     declaration: export structure closed
     semantics: The other end of a channel has been destroyed or closed.
 functions:
   - name: create
-    signature: export function mutex of T create(take T value) where T is sendable
+    signature: export function mutex of T create(take T value) from value where T is sendable
     semantics: A mutex protecting `value`.
     errors: none
     complexity: constant
@@ -60,19 +60,19 @@ functions:
     output: |
       notified
   - name: create
-    signature: export function once of T create() where T is shareable
+    signature: export function once of T create() where T is shareable and unanchored
     semantics: A value that has not been computed yet.
     errors: none
     complexity: constant
     allocation: none
     safety: none
     example: |
-      constant setting = sync.once of string ()
+      constant setting = sync.once of integer ()
       function compute()
-          return "computed"
-      print(setting.getorinitialize(compute))
+          return 9
+      print("{setting.getorinitialize(compute)}")
     output: |
-      computed
+      9
   - name: create
     signature: export function barrier create(unsignedinteger count)
     semantics: A barrier for `count` threads; a count of zero traps with `T0007`.
@@ -149,7 +149,7 @@ functions:
     output: |
       ready
   - name: getorinitialize
-    signature: export function read T getorinitialize(read once of T cell, F initializer) from cell where T is shareable, F is function T ()
+    signature: export function read T getorinitialize(read once of T cell, F initializer) from cell where T is shareable and unanchored, F is function T ()
     semantics: The value, computing it with `initializer` on the first call; concurrent first callers wait for the one that computes it.
     errors: none
     complexity: constant after the first call
@@ -176,7 +176,7 @@ functions:
     output: |
       through
   - name: openchannel
-    signature: export function tuple of (sender of (T, A), receiver of (T, A)) openchannel(unsignedinteger capacity, take A allocator) fails A.failure where T is sendable, A is memory.allocator
+    signature: export function tuple of (sender of (T, A), receiver of (T, A)) openchannel(unsignedinteger capacity, take A allocator) from allocator fails A.failure where T is sendable and unanchored, A is memory.allocator
     semantics: A channel that holds up to `capacity` values, with its two ends.
     errors: "`A.failure` when the buffer cannot be allocated; a capacity of zero traps with `T0007`."
     complexity: constant
@@ -190,7 +190,7 @@ functions:
     output: |
       7
   - name: send
-    signature: export function send(read sender of (T, A) endpoint, take T value) fails closed where T is sendable, A is memory.allocator
+    signature: export function send(read sender of (T, A) endpoint, take T value) fails closed where T is sendable and unanchored, A is memory.allocator
     semantics: Waits for room and sends `value`.
     errors: "`closed` when the receiver is gone."
     complexity: constant plus waiting
@@ -198,17 +198,17 @@ functions:
     safety: none
     imports: [memory]
     example: |
-      constant ends = sync.openchannel of string (1, memory.heap)
-      must ends.0.send("message")
-      print(must ends.1.receive())
+      constant ends = sync.openchannel of integer (1, memory.heap)
+      must ends.0.send(42)
+      print("{must ends.1.receive()}")
     output: |
-      message
+      42
   - name: receive
-    signature: export function T receive(read receiver of (T, A) endpoint) fails closed where T is sendable, A is memory.allocator
+    signature: export function T receive(read receiver of (T, A) endpoint) fails closed where T is sendable and unanchored, A is memory.allocator
     semantics: Waits for a value; `tryreceive` returns `none` instead of waiting.
     related:
       - name: tryreceive
-        signature: export function optional of T tryreceive(read receiver of (T, A) endpoint) fails closed where T is sendable, A is memory.allocator
+        signature: export function optional of T tryreceive(read receiver of (T, A) endpoint) fails closed where T is sendable and unanchored, A is memory.allocator
     errors: "`closed` when every sender is gone and no value is left."
     complexity: constant plus waiting
     allocation: none

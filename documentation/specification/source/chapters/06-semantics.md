@@ -323,7 +323,7 @@ A **trap** ends the program at the operation that cannot proceed. No deferred st
 | `T0009` | `trap(message)` was called. |
 | `T0010` | A shift amount is not less than the bit width. |
 | `T0011` | A string offset is not on a character boundary. |
-| `T0012` | An allocator whose failure type is `never` ran out of memory. |
+| `T0012` | A resource whose exhaustion is defined to trap could not be obtained: memory from an allocator whose failure type is `never`, or a new thread. |
 
 **Hosted targets.** The trap path writes standard output that is buffered and not being written by another thread, then writes a report to standard error: the code, the source location and function, a message, and a backtrace when debug information is present. It then ends the process abnormally: by raising the abort signal on POSIX systems, by a fail-fast exception on Windows, and with the WebAssembly `unreachable` instruction on WebAssembly targets. A trap in any thread ends the whole process.
 
