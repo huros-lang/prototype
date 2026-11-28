@@ -1,0 +1,112 @@
+name: atomics
+layer: freestanding
+availability: every target; 128-bit atomics where `target.hasfeature("atomic128")` holds
+depends: []
+summary: Atomic integers, booleans and pointers with explicit memory orderings, and fences.
+description: |
+  Atomic values are shareable and are modified through read loans. Every operation names its ordering; the orderings have the semantics of the corresponding LLVM orderings ([Section 6.8](#concurrency){.xref}). On targets without native atomic instructions of a width, the library uses the target's documented fallback, such as disabling interrupts on single-core microcontrollers.
+types:
+  atomic:
+    declaration: export structure atomic of T where T is atomicvalue
+    semantics: A value of T that threads may access concurrently; T is an integer of width 8, 16, 32 or 64 bits, `boolean`, or a pointer, and a 128-bit integer where supported.
+  ordering:
+    declaration: |
+      export enumeration ordering
+          relaxed
+          acquire
+          release
+          acquirerelease
+          sequential
+    semantics: The memory orderings.
+  atomicvalue:
+    declaration: export interface atomicvalue of T
+    semantics: Satisfied by the types that `atomic` accepts on the current target.
+functions:
+  - name: create
+    signature: export function atomic of T create(T value) where T is atomicvalue
+    semantics: An atomic holding `value`.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      constant hits = atomics.atomic of integer (0)
+      print("{hits.load(atomics.ordering.relaxed)}")
+    output: |
+      0
+  - name: load
+    signature: export function T load(read atomic of T cell, ordering rule) where T is atomicvalue
+    semantics: Reads the value. `release` and `acquirerelease` are not valid for loads and trap with `T0007`.
+    errors: "`T0007` for an invalid ordering."
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      constant ready = atomics.atomic of boolean (true)
+      print("{ready.load(atomics.ordering.acquire)}")
+    output: |
+      true
+  - name: store
+    signature: export function store(read atomic of T cell, T value, ordering rule) where T is atomicvalue
+    semantics: Writes the value. `acquire` and `acquirerelease` are not valid for stores and trap with `T0007`.
+    errors: "`T0007` for an invalid ordering."
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      constant ready = atomics.atomic of boolean (false)
+      ready.store(true, atomics.ordering.release)
+      print("{ready.load(atomics.ordering.acquire)}")
+    output: |
+      true
+  - name: exchange
+    signature: export function T exchange(read atomic of T cell, T value, ordering rule) where T is atomicvalue
+    semantics: Writes the value and returns the previous one.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      constant slot = atomics.atomic of integer (1)
+      print("{slot.exchange(2, atomics.ordering.acquirerelease)}")
+    output: |
+      1
+  - name: compareexchange
+    signature: export function outcome of (T, T) compareexchange(read atomic of T cell, T expected, T desired, ordering onsuccess, ordering onfailure) where T is atomicvalue
+    semantics: If the value equals `expected`, replaces it with `desired` and returns `success` with the previous value; otherwise returns `failure` with the current value.
+    errors: none; failure to exchange is the `failure` variant
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      constant slot = atomics.atomic of integer (5)
+      constant result = slot.compareexchange(5, 6, atomics.ordering.sequential, atomics.ordering.relaxed)
+      print("{result is success} {slot.load(atomics.ordering.relaxed)}")
+    output: |
+      true 6
+  - name: add
+    signature: export function T add(read atomic of T cell, T value, ordering rule) where T is atomicvalue and integral
+    semantics: Adds `value`, wrapping on overflow as atomic hardware instructions do, and returns the previous value. The related functions apply subtraction, the bitwise operations and the maximum or minimum in the same way.
+    related: [subtract, bitand, bitor, bitxor, maximum, minimum]
+    errors: none; wrapping is part of the documented behaviour of this function
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      constant hits = atomics.atomic of integer (0)
+      ignore(hits.add(3, atomics.ordering.relaxed))
+      print("{hits.load(atomics.ordering.relaxed)}")
+    output: |
+      3
+  - name: fence
+    signature: export function fence(ordering rule)
+    semantics: A memory fence with the given ordering.
+    errors: "`T0007` for `relaxed`."
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      atomics.fence(atomics.ordering.sequential)
+      print("fenced")
+    output: |
+      fenced

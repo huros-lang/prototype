@@ -1,0 +1,426 @@
+# Syntax {#syntax}
+
+This chapter describes each construct with examples. The complete grammar is in [Appendix A](#grammar){.xref}; where the two differ, the appendix is authoritative.
+
+## Module structure {#module-structure}
+
+A module is one source file. Its parts appear in a fixed order: module pragmas, then import lines, then declarations. A pragma or import after the first declaration is error `H0101`. (G3)
+
+```huros
+pragma module checks forbid bounds
+
+import collections
+import memory as allocation
+from strings import text
+
+export function integer count(view of integer values)
+    return integer.convert(values.length) else 0
+```
+
+An import line names a module path whose first word is a standard library module, a dependency named in the manifest, or the name of the current package ([Section 6.9](#modules){.xref}).
+
+| Form | Effect |
+|---|---|
+| `import collections` | Makes the module available as `collections`. |
+| `import network as net` | Makes the module available as `net`. |
+| `from collections import list, map` | Makes the exported names `list` and `map` available without qualification. |
+| `from collections import list as sequence` | As above, under a new name. |
+| `export from parser import parse` | Imports `parse` and re-exports it from the current module. |
+
+## Declarations {#declarations}
+
+### Functions {#function-declarations}
+
+A **[function]{.ix}** declaration has a header and a body. The header has the form
+
+```ebnf
+function-header = "function" [ type ] identifier "(" [ parameters ] ")"
+                  [ "take" names ] [ "from" source-paths ] [ "fails" type ] [ "where" constraints ] ;
+```
+
+The result type comes before the name, as in the seed sample. When the word after `function` is an identifier immediately followed by `(`, it is the name and the result type is omitted; otherwise a type is read first. An omitted result type is inferred ([Section 4.17](#inference){.xref}).
+
+A **parameter** is an optional mode, a type, a name and an optional default value. The mode states how the function accesses the argument ([Section 5.5](#loans){.xref}).
+
+| Mode | Spelled | Meaning |
+|---|---|---|
+| read | omitted, or `read` | Shared access for the duration of the call. The callee cannot modify the argument or keep it. |
+| edit | `edit` | Exclusive access for the duration of the call. The callee may modify the argument in place but cannot keep it. |
+| take | `take` | Ownership moves to the callee. |
+
+A default value must be a compile-time constant. Parameters with defaults follow all parameters without defaults.
+
+The clauses after the parameter list are optional and appear in this order:
+
+- `take` names local variables that a nested function captures by ownership ([Section 6.5](#closures){.xref}).
+- `from` names the parameters, or fields of parameters, that a returned loan or view is derived from ([Section 5.6](#anchors){.xref}).
+- `fails` names the error type the function may report ([Section 6.3](#errors){.xref}).
+- `where` declares and constrains type parameters ([Section 4.16](#generics){.xref}).
+
+```huros
+structure Parser
+    string source
+    unsignedinteger position
+
+enumeration ParseError
+    unexpectedend
+    unexpectedcharacter(character found)
+
+function view of integer firsthalf(view of integer values) from values
+    return values[0 until values.length / 2]
+
+function T largest(view of T values) fails ParseError where T is ordered and copyable
+    if values.length == 0
+        fail ParseError.unexpectedend
+    variable result = values[0]
+    for value in values
+        if value > result
+            result = value
+    return result
+```
+
+A function declared `unchecked function` may be called only inside an `unchecked` block or another unchecked function, because its caller must meet preconditions the compiler cannot check ([Section 5.11](#unchecked){.xref}). Its body is checked like any other body.
+
+A function without a body is allowed only as a required member of an interface and in a `foreign` declaration.
+
+**Anonymous functions** are expressions of the form `function`, an optional result type, a parameter list and a single expression. Parameter types may be omitted when the expected function type supplies them.
+
+```huros
+from collections import list
+
+structure Person
+    string name
+    integer age
+
+function sortbyage(edit list of Person people)
+    people.sort(function(first, second) first.age < second.age)
+```
+
+### Structures {#structure-declarations}
+
+A **[structure]{.ix}** declares a product type with named fields. A field has a type, a name and an optional default value that must be a compile-time constant. Fields are visible only inside the declaring module unless marked `export`. A structure with no fields contains the single statement `pass`.
+
+```huros
+export structure Point
+    export float64 x = 0.0
+    export float64 y = 0.0
+
+structure Marker
+    pass
+
+structure Pair of (A, B)
+    A first
+    B second
+
+function Point origin()
+    return Point(x = 0.0, y = 0.0)
+```
+
+A structure is constructed with a **type call**: the type name followed by arguments that name each field. Fields with defaults may be omitted. A generic structure declares its type parameters with `of`, a single name or a parenthesized list. A parameter written with a type, as in `of (T, unsignedinteger capacity)`, is a compile-time value parameter. A parameter may have a default, as in `of (T, A = memory.heapallocator)`; a type written with fewer arguments than parameters uses the defaults of the trailing parameters.
+
+### Enumerations {#enumeration-declarations}
+
+An **[enumeration]{.ix}** declares a closed set of variants. A variant may carry a payload of positional fields, each with a type and an optional name. A variant without a payload may be given an explicit integer value when the enumeration has a representation pragma.
+
+```huros
+enumeration Shape
+    circle(float64 radius)
+    rectangle(float64 width, float64 height)
+    empty
+
+pragma representation unsignedinteger8
+enumeration Color
+    red = 1
+    green = 2
+    blue = 4
+
+function float64 area(Shape shape)
+    match shape
+        case circle(radius)
+            return 3.14159 * radius * radius
+        case rectangle(width, height)
+            return width * height
+        case empty
+            return 0.0
+```
+
+A variant is written `Shape.circle(1.5)`, or `circle(1.5)` where the expected type is known to be `Shape`.
+
+### Interfaces {#interface-declarations}
+
+An **[interface]{.ix}** names a set of required functions and associated types. The name after `of` stands for the conforming type. A required function may have a default body.
+
+```huros
+interface measurable of T
+    type unit
+    function unit measure(T value)
+    function string describe(T value)
+        return "measurable value"
+```
+
+Conformance is structural: a type satisfies an interface when functions with the required signatures exist in the module that declares the type or in the module that declares the interface ([Section 6.6](#generic-semantics){.xref}).
+
+### Type aliases {#type-declarations}
+
+`type` gives a second name to a type. The alias and the original are the same type.
+
+```huros
+type Matrix = array of (array of (float32, 4), 4)
+type Entry of V = tuple of (string, V)
+```
+
+### Constants and variables {#binding-declarations}
+
+`constant` declares a name that is never reassigned. `variable` declares a name that may be reassigned and edited. Either may give a type, an initializer, or both; a declaration without an initializer must give a type and is then subject to definite initialization ([Section 6.2](#initialization){.xref}). A tuple value may be split into names.
+
+```huros-fragment
+constant integer32 limit = 64
+variable integer32 count = 0
+variable string label
+constant (quotient, remainder) = (17 / 5, 17 % 5)
+label = "items"
+count += limit
+```
+
+At module level, the initializer of a `constant` or `variable` is evaluated at compile time. A module-level `variable` must have a type that synchronizes its own access, such as `atomics.atomic of integer`; any other module-level variable may be accessed only in `unchecked` code ([Section 6.8](#concurrency){.xref}).
+
+### Foreign declarations {#foreign-declarations}
+
+`foreign` declares a function or variable defined outside Huros. The declaration has no body. Calls and accesses require an `unchecked` context ([Section 6.10](#ffi){.xref}).
+
+```huros
+pragma linkname "write"
+pragma callingconvention system
+foreign function integer systemwrite(integer32 descriptor, pointer of unsignedinteger8 data, unsignedinteger count)
+```
+
+## Statements {#statements}
+
+### Assignment and expression statements {#assignment}
+
+An assignment stores a value into a place: a variable, a field, an element, or the referent of an `edit` loan. Compound assignments `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=` and `>>=` apply the operator and store the result. Assignment is a statement and produces no value. (G3)
+
+An expression used as a statement must be a call, possibly under `try`, `must` or `else`. A call whose result is neither `nothing` nor used is error `H0307`; a call to a failable function whose failure is not handled is error `H0306`.
+
+### Conditionals {#conditionals}
+
+`if`, `elseif` and `else` select one block. A condition is a `boolean` expression or a **binding condition**: `constant` or `variable`, a name, `=` and an expression of optional or outcome type. The block runs when the value is present (or successful), with the name bound to the contained value.
+
+```huros
+from collections import map
+
+function describe(map of (string, integer) stock, string item)
+    if constant count = stock.find(item)
+        print("{item}: {count}")
+    elseif item == ""
+        print("no item given")
+    else
+        print("{item} is not stocked")
+```
+
+### Loops {#loops}
+
+`while` repeats its block while a condition holds; it accepts binding conditions. `repeat` runs its block, then evaluates the condition after `until` and repeats while the condition is false. Names declared in the body of a `repeat` are visible in its `until` condition.
+
+`for` iterates over an iterable value ([Section 9.4](#standard-interfaces){.xref}). The loop variable is a read loan of each element. `for edit` makes it an edit loan, and iterating over `move` of a value consumes the value and binds each element by ownership. A parenthesized list of names splits tuple elements.
+
+```huros
+from collections import map
+
+function demonstrateloops(edit array of (integer, 4) values, map of (string, integer) totals)
+    for edit value in values
+        value *= 2
+    for (name, total) in totals
+        print("{name} {total}")
+    for index in 0 until values.length
+        print("{index}: {values[index]}")
+    variable attempts = 0
+    repeat
+        constant done = attempts >= 3
+        attempts += 1
+    until done
+```
+
+A loop may be labelled with `as` and a name. `break` leaves the innermost loop or the labelled loop; `continue` starts the next iteration.
+
+```huros
+function boolean containszero(view of array of (integer, 3) rows)
+    variable found = false
+    for row in rows as scan
+        for cell in row
+            if cell == 0
+                found = true
+                break scan
+    return found
+```
+
+### Match {#match-statement}
+
+`match` evaluates its subject once and runs the block of the first `case` whose pattern matches and whose guard, if any, is true. Alternatives in one case are separated by `or`. An `else` block runs when no case matches. A match over an enumeration, `boolean`, optional or outcome without `else` must cover every variant; otherwise it is error `H0305`.
+
+```huros
+function string label(integer code)
+    match code
+        case 0
+            return "zero"
+        case 1 to 9
+            return "digit"
+        case -1 or -2
+            return "small negative"
+        else
+            return "other"
+```
+
+### Exits {#exits}
+
+`return` ends the function, with a value unless the result type is `nothing`. `fail` ends the function by reporting an error ([Section 6.3](#errors){.xref}). `break` and `continue` are described with loops.
+
+### Defer {#defer}
+
+`defer` schedules a statement, or an indented block, to run when control leaves the enclosing block by any path: falling off the end, `return`, `break`, `continue`, `fail` or `try`. Deferred statements run in the reverse order of their `defer` statements, before the block's local values are destroyed. They do not run when the program traps.
+
+```huros
+pragma linkname "close"
+pragma callingconvention system
+foreign function integer32 systemclose(integer32 descriptor)
+
+function useboth(integer32 first, integer32 second)
+    defer
+        unchecked "both descriptors are open and owned by this function"
+            ignore(systemclose(second))
+            ignore(systemclose(first))
+    print("working")
+```
+
+### Unchecked blocks {#unchecked-statement}
+
+`unchecked` followed by a string literal and a block marks code in which the operations listed in [Section 5.11](#unchecked){.xref} are allowed. The string states why the block is sound; an empty string is error `H0805`. The string must not contain interpolation.
+
+### Empty statement {#pass}
+
+`pass` does nothing. It is the only statement in an empty block.
+
+## Expressions {#expressions}
+
+### Primary expressions {#primary-expressions}
+
+Literals, names, parenthesized expressions, tuple literals such as `(count, name)`, array literals such as `[1, 2, 3]`, and anonymous functions are primary expressions. A reserved type name, or a name bound to a type, is a primary expression when it is called or has a property selected.
+
+### Calls and construction {#calls}
+
+A call lists positional arguments, then named arguments of the form `name = value`. Arguments are evaluated from left to right. Loans for `read` and `edit` arguments are created after all argument values have been computed, immediately before control enters the callee, so `items.append(items.length)` is accepted ([Section 5.5](#loans){.xref}).
+
+A call of the form `x.f(arguments)` calls `f(x, arguments)`. The name `f` is looked up first among the functions of the module that declares the type of `x`, then among the names in scope. The receiver `x` is passed in the mode of the first parameter of `f` without a marker; this is the only place where a mode is implied. (G3)
+
+A **[type call]{.ix}** constructs a value: `Point(x = 1.0, y = 2.0)` builds a structure, and a type whose module declares an exported function named `create` returning that type is constructed by that function, as in `list of integer (memory.heap)`. Trailing type arguments that are omitted are inferred from the arguments.
+
+### Access markers {#access-markers}
+
+`read`, `edit` and `move` apply to a place.
+
+- `read place` creates a read loan; it is needed only to bind a loan to a name, as in `constant first = read people[0]`.
+- `edit place` creates an edit loan. It is required for every argument passed to an `edit` parameter, and it binds a loan to a name, as in `constant slot = edit grid[row][column]`.
+- `move place` transfers ownership out of the place, which becomes empty. It is required whenever a value of a type that cannot be copied leaves a named place, except in a `return` statement.
+
+```huros
+from strings import text
+import memory
+
+function keep(take text value)
+    print(value)
+
+function main()
+    variable message = text(memory.heap)
+    message.append("hello")
+    keep(move message)
+    variable numbers = [4, 5, 6]
+    constant slot = edit numbers[1]
+    slot = 50
+    print("{numbers[1]}")
+```
+
+### Error and absence operators {#error-operators}
+
+`try expression` returns the error or absence to the caller. `must expression` traps with code `T0004` on error or absence. `expression else fallback` evaluates the fallback instead. The fallback may be an expression of the same type, or one of `return`, `break`, `continue` and `fail` with their operands. These forms apply to values of optional and outcome types and to calls of failable functions ([Section 6.3](#errors){.xref}).
+
+### Operators {#operators}
+
+Arithmetic, bitwise and comparison operators apply to the types listed in [Section 4.19](#arithmetic){.xref}. Two rules remove the usual precedence puzzles: an arithmetic operator and a bitwise operator, or two different bitwise operators, cannot appear in one expression without parentheses (`H0104`); and `and` and `or` cannot be mixed without parentheses (`H0102`). Comparisons do not chain (`H0103`). `x is name` tests whether an enumeration, optional or outcome value is the named variant, and `x is none` tests for absence.
+
+`a to b` and `a until b` form inclusive and half-open ranges of integers or characters. A range used as an index selects a view.
+
+## Operator precedence and associativity {#precedence}
+
+The table lists operators from the strongest binding to the weakest.
+
+| Level | Operators | Associativity | Notes |
+|---|---|---|---|
+| 1 | call `f(...)`, index `a[...]`, member `a.b`, type arguments `t of ...` | left | postfix |
+| 2 | `move`, `read`, `edit` | prefix | operand is a place |
+| 3 | `try`, `must` | prefix | apply to the whole postfix expression that follows |
+| 4 | `-` (negation), `~` (complement) | prefix | |
+| 5 | `*`, `/`, `%` | left | arithmetic |
+| 6 | `+`, `-` | left | arithmetic |
+| 5 and 6 | `&`, `\|`, `^` chains; `<<`, `>>` | left; shifts do not associate | bitwise; a bitwise operation may not share an expression with arithmetic or with another bitwise operator |
+| 7 | `to`, `until` | none | ranges |
+| 8 | `==`, `!=`, `<`, `<=`, `>`, `>=`, `is` | none | comparisons do not chain |
+| 9 | `not` | prefix | |
+| 10 | `and` chains, `or` chains | left | `and` and `or` do not mix |
+| 11 | `else` | right | fallback |
+
+Assignment and compound assignment are statements, not operators, so they have no precedence.
+
+## Patterns {#patterns}
+
+A **[pattern]{.ix}** appears after `case`. The forms are:
+
+- an integer, string, `true` or `false` literal, which matches equal values;
+- a range of integer or single-character string literals with `to` or `until`;
+- `none`, which matches an absent optional;
+- a variant name, optionally followed by parenthesized subpatterns for its payload;
+- a parenthesized list of at least two subpatterns, which matches a tuple.
+
+At the top level of a case, a name always denotes a variant of the subject's type; a name that is not a variant is error `H0201`. Inside parentheses, a name that denotes a variant of the expected payload type is a variant pattern, and any other name binds the corresponding value. A name bound in one alternative of an `or` pattern must be bound in every alternative with the same type. A guard, written `if` and a condition after the patterns, is evaluated only when the patterns match.
+
+## Pragmas {#pragmas}
+
+A **[pragma]{.ix}** line has the form `pragma` name arguments. The set of pragma names is fixed. Each pragma has a scope that determines where it may appear and what it applies to.
+
+- **Module scope.** `pragma module` followed by another pragma name and its arguments applies that pragma to every declaration in the module. It must appear before every import and declaration.
+- **Declaration scope.** A pragma line immediately before a declaration, possibly among other pragma and documentation lines, applies to that declaration.
+- **Block scope.** A pragma line at the start of a block, not followed by a nested function, applies to the rest of the block.
+
+A pragma in a position its scope does not allow, an unknown pragma name, or an invalid argument is error `H0101`.
+
+| Pragma | Scope | Arguments | Effect |
+|---|---|---|---|
+| `module` | module | a module-capable pragma (`checks`, `floatingpoint`) and its arguments | Applies the pragma to every declaration of the module. |
+| `checks` | module, function, block | `forbid` or `allow`, then optional kinds: `bounds`, `overflow`, `division`, `shift`, `conversion`, `region` | `forbid` makes every residual run-time check of the listed kinds (all kinds if none listed) in scope a compile-time error `H0701`. No code generation change. |
+| `floatingpoint` | module, function, block | `strict` (default) or `relaxed` | `relaxed` permits reassociation, contraction to fused multiply-add, reciprocal approximation, approximate library functions and ignoring the sign of zero. It never permits assuming that values are not NaN or infinite. |
+| `inline` | function | `always`, `never` or `hint` | Requests or forbids inlining; `always` is an error if inlining is impossible (recursion, address taken). |
+| `cold` | function | none | Marks the function rarely executed; branches to calls of it are laid out as unlikely. |
+| `optimize` | function | `speed`, `size` or `none` | Overrides the profile's optimization goal for this function. |
+| `targetfeature` | function | a string of comma-separated features | Compiles the function for additional instruction set features. Calls from code without those features are allowed only under a matching feature test ([Section 6.12](#hardware){.xref}); otherwise error `H0704`. |
+| `linkname` | function, module variable, foreign declaration | a string | Sets the exact symbol name. |
+| `linkage` | function, module variable | `internal`, `external` or `weak` | Sets symbol linkage. |
+| `section` | function, module variable | a string | Places the symbol in the named object file section. |
+| `alignment` | structure, field, module variable | a power of two | Raises the minimum alignment. |
+| `layout` | structure | `huros` (default), `system`, `packed`, `bits` or `overlay` | Selects the field layout algorithm ([Section 4.20](#layout){.xref}). |
+| `representation` | enumeration | an integer type name | Fixes the discriminant type; a payload-free enumeration then has the representation of that integer. |
+| `callingconvention` | function, foreign function | `huros`, `system`, `sysv64`, `win64`, `aapcs`, `aapcsvfp`, `stdcall`, `fastcall`, `vectorcall`, `interrupt` or `ptxkernel` | Selects the calling convention ([Section 6.10](#ffi){.xref}). |
+| `naked` | function | none | Emits no prologue or epilogue. The body must be one `unchecked` block holding only `assembly` forms (`H0804`). |
+| `entry` | function | none | The program entry of a freestanding executable. No startup code is emitted; the result type must be `never`. |
+| `traphandler` | function | none | The function a freestanding program runs on a trap ([Section 6.13](#traps){.xref}). |
+| `stackcheck` | function | `on` or `off` | Controls the stack limit comparison on targets without guard pages; `off` is an unchecked assertion listed in the audit report. |
+| `test` | function | none | Registers a test for `huros test`; the function is omitted from other builds. |
+| `when` | any declaration | a configuration condition | Includes the declaration only when the condition holds ([Section 6.7](#compile-time){.xref}). |
+| `deprecated` | any exported declaration | a string | Uses produce warning `W0901` with the message. |
+| `threadlocal` | module variable | none | One instance of the variable per thread. |
+| `library` | foreign declaration | a string | Links the named library. |
+| `variadic` | foreign function | none | Arguments after the declared ones use the target's variadic convention. |
+| `assume` | structure | `sendable` or `shareable`, then a string reason | Asserts a thread-safety property the compiler cannot derive; listed in the audit report. |
+| `likely`, `unlikely` | block of a branch | none | Branch weight information for the enclosing conditional. |
+| `unroll` | block of a loop body | a count, `full` or `never` | Loop unrolling request. |
+| `vectorize` | block of a loop body | `on` or `off` | Loop vectorization request; never changes results. |
+
+No pragma changes the meaning of a checked program: apart from `assume` and `stackcheck off`, which are recorded as unchecked assertions, every pragma either affects only code generation and symbol information or makes the compiler reject more programs. (G1, G2, G4)

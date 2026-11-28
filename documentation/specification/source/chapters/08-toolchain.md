@@ -1,0 +1,330 @@
+# Toolchain {#toolchain}
+
+## Commands {#commands}
+
+The toolchain is one executable, `huros`, with a small set of commands. Every command takes an optional **source**: a `.huros` file, or a directory containing a manifest. Without one, the current directory is used.
+
+- When the source is a directory with `huros.toml`, the command applies to that package.
+- When the source is a file, the file is compiled as a single-module program that may import only the standard library. Its **source root** is the directory that contains it.
+
+The **source root** of a package is the directory that contains its manifest.
+
+| Command | Purpose |
+|---|---|
+| `huros new name [--library]` | Create a package directory with a manifest and `source/main.huros`, or `source/library.huros` with `--library`. |
+| `huros compile [source]` | Compile ([Section 8.2](#tool-compile){.xref}). |
+| `huros run [source] [-- arguments]` | Compile for the host and run the program with the given arguments. |
+| `huros test [source]` | Compile and run tests and documentation examples ([Section 8.4](#tool-test){.xref}). |
+| `huros check [source]` | Check without generating code, and write reports ([Section 8.5](#tool-check){.xref}). |
+| `huros format [paths]` | Rewrite source files in the canonical layout. |
+| `huros document [source]` | Generate reference pages from documentation ([Section 8.6](#tool-document){.xref}). |
+| `huros fetch` | Resolve and download dependencies and write the lockfile ([Section 8.9](#dependencies){.xref}). |
+| `huros targets` | List the supported targets and whether their support packages are installed. |
+| `huros clean [source]` | Remove the `compiled` folder of the source root. |
+| `huros languageserver` | Serve the Language Server Protocol on standard input and output, for editors. |
+
+These options apply to every command.
+
+| Option | Argument | Default | Meaning |
+|---|---|---|---|
+| `--help` | none | | Print usage for the command. |
+| `--version` | none | | Print the toolchain version and the LLVM release it contains. |
+| `--jobs` | a number | the number of processors | Maximum parallel jobs. |
+| `--offline` | none | off | Never use the network; use only the cache and the `vendor` folder. |
+| `--locked` | none | off | Fail if the lockfile is missing or would change. |
+| `--color` | `auto`, `always` or `never` | `auto` | Colour in diagnostics. |
+| `--quiet` | none | off | Print only errors. |
+
+## huros compile {#tool-compile}
+
+```text
+huros compile [source] [--output directory] [--target identifier]... [--profile name]
+              [--emit kind]... [--report kind]... [--cpu name]
+```
+
+`huros compile` compiles the package or file and writes its artefacts. **With no `--output` option, the artefacts are written to a folder named `compiled` in the source root**, which is created if it does not exist. Inside the output folder, each target and profile has its own directory:
+
+```tree
+compiled/
+    x86_64-unknown-linux-gnu/
+        debug/
+            greeter                 the executable
+            modules/                object and interface files, one pair per module
+            reports/                reports requested with --report
+        release/
+            greeter
+    aarch64-unknown-none/
+        release/
+            firmware.elf
+```
+
+Executables are named after the package (after the file for a single-file program), with the conventional extension of the target: `.exe` on Windows, `.wasm` on WebAssembly, `.efi` on UEFI and `.elf` on freestanding targets.
+
+| Option | Argument | Default | Meaning |
+|---|---|---|---|
+| `--output` | a directory | `compiled` in the source root | Where artefacts are written. |
+| `--target` | a target identifier | `build.targets` from the manifest, else the host | Target to compile for. May be repeated. |
+| `--profile` | a profile name | `debug` | Build profile ([Section 7.6](#optimization){.xref}). |
+| `--emit` | `executable`, `library`, `object`, `assembly`, `llvm` or `interface` | `executable` for executable packages, `library` for libraries | Kinds of output. May be repeated. |
+| `--report` | `checks`, `unchecked`, `layout` or `timings` | none | Writes the named report to the `reports` directory. May be repeated. |
+| `--cpu` | a processor name, such as `x86-64-v3` or `cortex-m4` | the target's baseline | Processor model to optimize for and whose features may be used. The default keeps the program runnable on every processor of the target. |
+
+```console
+huros compile
+huros compile source/main.huros --output build
+huros compile --target aarch64-unknown-linux-musl --profile release
+huros compile --target thumbv7em-none-eabihf --profile small --emit executable --emit assembly
+huros compile --report checks --report unchecked
+```
+
+## huros run {#tool-run}
+
+`huros run` compiles for the host target and runs the executable with the arguments that follow `--`. It accepts the options of `huros compile` except `--target` and `--emit`, and returns the program's exit status.
+
+```console
+huros run -- --port 8080
+huros run --profile release examples/server.huros -- --verbose
+```
+
+## huros test {#tool-test}
+
+`huros test` compiles the package with its tests, which are functions marked `pragma test`, together with the examples of its documentation, and runs them. On hosted targets each test runs in its own process, so a trap fails one test and the others still run. A test passes when it returns normally, or, if it declares `fails`, when it returns without failure. A documentation example passes when it compiles, runs without a trap, and prints exactly its `output` field when it has one. For freestanding targets, tests run in the emulator configured for the target and a trap ends the run.
+
+| Option | Argument | Default | Meaning |
+|---|---|---|---|
+| `--filter` | text | none | Run only tests whose qualified name contains the text. |
+| `--target` | a target identifier | the host | Run under the target's configured runner. |
+| `--profile` | a profile name | `debug` | Build profile. |
+| `--documentation` | `on` or `off` | `on` | Include documentation examples. |
+
+```huros
+import strings
+import testing
+
+pragma test
+function parsesnumbers()
+    testing.expectequal(must strings.parseinteger("42"), 42)
+```
+
+## huros check {#tool-check}
+
+`huros check` runs every phase up to and including the flow checks and stops before code generation. It is what editors and the CI lint step use. `--report kind` writes a report to standard output; several may be requested.
+
+| Report | Contents |
+|---|---|
+| `checks` | Every residual run-time check: location, kind (`bounds`, `overflow`, `division`, `shift`, `conversion`, `region`, `stack`) and the fact that would have discharged it. |
+| `unchecked` | Every unchecked block, unchecked function, foreign declaration and assumption pragma in the package and its dependencies: package, version, file, line, reason or `safety` text, and a SHA-256 hash of each construct. The hash of the whole report for one dependency is the value used by the `audit` field ([Section 8.9](#dependencies){.xref}). |
+| `layout` | The size, alignment and field offsets of every type, for each target compiled. |
+| `timings` | Time spent in each compiler phase. |
+
+```console
+huros check --report checks
+```
+
+```output
+increases.huros line 5 column 12: bounds check; known index < values.length, needed index + 1 < values.length
+parse.huros line 41 column 20: overflow check on count + width; no bound on width
+2 residual checks in package example
+```
+
+## huros format and huros document {#tool-document}
+
+`huros format` rewrites files in the canonical layout: four-space indentation, one space around binary operators, no space inside brackets, one blank line between declarations, and imports sorted. `--check` reports files that would change and exits with status 1 without rewriting them; `--canonical` also replaces aliases with their canonical words.
+
+`huros document` writes static web pages describing every exported declaration of the package: its signature, its documentation fields, its examples with their outputs, and links between declarations. `--output directory` sets the destination, which defaults to `compiled/documentation`.
+
+## Exit status {#exit-status}
+
+| Status | Meaning |
+|---|---|
+| 0 | Success. |
+| 1 | The program has errors, a test failed, or `format --check` found differences. |
+| 2 | The command line is invalid. |
+| 3 | A dependency could not be resolved, fetched or verified. |
+| 4 | An internal compiler error; the message identifies the compiler version and phase. |
+
+`huros run` returns the status of the program it ran instead.
+
+## The project manifest {#manifest}
+
+A package is described by a **[manifest]{.ix}** named `huros.toml` in its source root, written in TOML version 1.0. Only the `package` table is required, and only two of its fields. The example shows every field.
+
+```toml
+# Identity of the package.
+[package]
+name = "greeter"                    # required: an identifier
+version = "1.2.0"                   # required: MAJOR.MINOR.PATCH
+kind = "executable"                 # "executable" (default) or "library"
+huros = "0.1"                       # language version the sources are written for
+private = ["greeter.internal"]      # modules other packages may not import
+
+# Each dependency is a git repository plus one way to choose a revision,
+# or a local path.
+[dependencies]
+textformat = { git = "https://example.org/huros/textformat.git", version = "2.1" }
+logging = { git = "https://example.org/huros/logging.git", tag = "v0.4.2" }
+devicetree = { git = "ssh://git@example.org/firmware/devicetree.git", branch = "main" }
+vectors = { git = "https://example.org/huros/vectors.git", commit = "4f1c2a9e0d3b7c6a5f8e1d2c3b4a59687f6e5d4c" }
+shared = { path = "../shared" }
+codecs = { git = "https://example.org/huros/tools.git", version = "1.0", directory = "codecs", unchecked = "deny" }
+
+# Build settings. Every field has a default.
+[build]
+unchecked = "allow"                 # "allow" or "deny" unchecked code in this package
+resultregion = 8388608              # bytes for the main thread's result region; 0 disables it
+compiletimelimit = 100000000        # operations allowed in one compile-time evaluation
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-musl"]
+
+# A profile table changes a built-in profile or defines a new one.
+[profile.release]
+optimize = "speed"                  # "none", "speed" or "size"
+debuginfo = "lines"                 # "none", "lines" or "full"
+lto = "thin"                        # "off", "thin" or "full"
+```
+
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `package.name` | string, an identifier | | yes | The package name; the first word of its module paths. |
+| `package.version` | string | | yes | The package version, three numbers separated by dots. |
+| `package.kind` | `"executable"` or `"library"` | `"executable"` | no | An executable has `main` in `source/main.huros` or, when freestanding, an entry function; a library has `source/library.huros`. |
+| `package.huros` | string | `"0.1"` | no | The language version. |
+| `package.private` | array of module paths | empty | no | Modules that other packages cannot import. |
+| `dependencies.NAME` | table | | no | A dependency, imported under NAME. |
+| `dependencies.NAME.git` | string, a URL | | one of `git` or `path` | Repository URL: `https`, `ssh` or `file`. |
+| `dependencies.NAME.version` | string | | with `git`, exactly one of `version`, `tag`, `branch`, `commit` | Minimum version within its compatibility line ([Section 8.9](#dependencies){.xref}). |
+| `dependencies.NAME.tag` | string | | as above | An exact tag. |
+| `dependencies.NAME.branch` | string | | as above | The current head of a branch, pinned in the lockfile. |
+| `dependencies.NAME.commit` | string, a full commit hash | | as above | An exact commit. |
+| `dependencies.NAME.path` | string | | one of `git` or `path` | A local directory, relative to the source root. |
+| `dependencies.NAME.directory` | string | the repository root | no | Subdirectory of the repository that holds the package. |
+| `dependencies.NAME.unchecked` | `"allow"` or `"deny"` | `"allow"` | no | `"deny"` fails the build if the dependency contains unchecked code. |
+| `dependencies.NAME.audit` | string, `"sha256:"` and a hash | none | no | Fails the build if the dependency's unchecked report differs from the audited one. |
+| `build.unchecked` | `"allow"` or `"deny"` | `"allow"` | no | Whether this package may contain unchecked code. |
+| `build.resultregion` | integer | 8388608 on hosted targets, 0 on freestanding targets | no | Result region size of the main thread, in bytes. |
+| `build.compiletimelimit` | integer | 100000000 | no | Operation limit for compile-time evaluation. |
+| `build.targets` | array of target identifiers | the host | no | Targets compiled when `--target` is not given. |
+| `profile.NAME.optimize` | `"none"`, `"speed"` or `"size"` | per profile | no | Optimization goal. |
+| `profile.NAME.debuginfo` | `"none"`, `"lines"` or `"full"` | per profile | no | Debug information. |
+| `profile.NAME.lto` | `"off"`, `"thin"` or `"full"` | per profile | no | Link-time optimization. |
+
+An unknown field is error `H1002`, so a misspelt setting is never ignored. A manifest that is not valid TOML is error `H1001`.
+
+## Targets and their names {#target-names}
+
+A **target identifier** names the processor architecture, the vendor, the system and the environment of a compilation target, joined by hyphens: `architecture-vendor-system-environment`. The vendor is omitted for Android (`aarch64-linux-android`) and for some freestanding targets (`thumbv7em-none-eabihf`), and the environment is omitted when the system has only one (`aarch64-apple-darwin`). Identifiers are matched exactly; `huros targets` lists all accepted identifiers.
+
+| Component | Values used by the supported targets |
+|---|---|
+| Architecture | `x86_64`, `x86_64h` (x86-64 with a Haswell baseline), `i586`, `i686`, `aarch64`, `arm64e` (with pointer authentication), `arm64_32` (64-bit instructions, 32-bit addresses), `arm64ec` (Arm code compatible with x86-64 code), `arm`, `armv5te`, `armv7`, `thumbv6m`, `thumbv7m`, `thumbv7em`, `thumbv7neon`, `thumbv8m.base`, `thumbv8m.main`, `riscv32i`, `riscv32im`, `riscv32imc`, `riscv32imac`, `riscv32imafc`, `riscv64imac`, `riscv64gc`, `riscv64`, `powerpc`, `powerpc64`, `powerpc64le`, `s390x`, `loongarch64`, `mips`, `mipsel`, `mips64`, `mips64el`, `sparc64`, `wasm32`, `wasm32v1` (WebAssembly 1.0 features only), `wasm64`, `bpfel`, `bpfeb`, `nvptx64` |
+| Vendor | `unknown`, `pc`, `apple`, `nvidia` |
+| System | `linux`, `windows`, `darwin` (macOS), `ios`, `tvos`, `watchos`, `visionos`, `freebsd`, `netbsd`, `openbsd`, `dragonfly`, `illumos`, `solaris`, `cygwin`, `wasip1`, `wasip2`, `wasip3`, `emscripten`, `uefi`, `cuda`, `none`, and `unknown` for WebAssembly without a system |
+| Environment | `gnu`, `gnueabi`, `gnueabihf`, `gnuabi64`, `musl`, `musleabi`, `musleabihf`, `muslabi64`, `msvc`, `gnullvm`, `android`, `androideabi`, `eabi`, `eabihf`, `elf`, `softfloat`, `sim` (simulator), `macabi` (Mac Catalyst), `threads` |
+
+Each target fixes the address width, byte order, whether it is **hosted** (it has an operating system: every Linux, Android, Windows, Apple, BSD, illumos, Solaris, Cygwin, WASI and Emscripten target) or **freestanding** (every `none`, `uefi`, `cuda` and `wasm32-unknown-unknown`, `wasm64-unknown-unknown` and `wasm32v1-none` target), its baseline processor features, the LLVM target it maps to, its linker and its system libraries. The `target` module exposes these properties to programs ([Section 9.28](#library-target){.xref}).
+
+## Dependencies {#dependencies}
+
+A dependency is a **[package]{.ix}** in a git repository on any host, or in a local directory. Nothing beyond a valid manifest and valid sources is required of it: there is no central registry, no account and no publication step. (G6)
+
+**Revisions.** A dependency selects its revision in exactly one way.
+
+- `version = "2.1"` accepts any tagged release of the same compatibility line at or above 2.1.0. A release is a tag of the form `v2.4.0` or `2.4.0`. The compatibility line of a version with a non-zero major number is its major number; for major version 0, it is the major and minor number, so `0.3` and `0.4` are different lines. Pre-release tags are considered only when requested exactly with `tag`.
+- `tag = "v0.4.2"` selects that tag.
+- `branch = "main"` selects the branch head at the time of resolution; the lockfile records the commit, so later builds use the same commit until the dependency is updated.
+- `commit = "..."` selects that commit.
+
+**Resolution.** Resolution reads the manifests of dependencies at their selected revisions, recursively, and selects one version for each repository and compatibility line: the **highest of the minimum versions** requested anywhere in the graph. This selection needs no search and no backtracking, gives the same result on every machine, and never moves to a newer release unless a manifest asks for it. Two compatibility lines of one repository may both appear in a program, under different dependency names. A tag, branch or commit in the root manifest overrides every version request for that repository; a pin in a non-root package is accepted only if no other package requests the same repository (`H1004`). A cycle among packages is error `H0204`.
+
+**Identity.** A package is identified by its repository URL, with scheme and host in lowercase and a trailing `.git` removed, together with its directory within the repository and its compatibility line.
+
+**Integrity.** For every package, the lockfile records the commit and a SHA-256 hash of the package's contents, computed over its files sorted by path, each with its path, mode and bytes, excluding the `.git` and `compiled` directories. Every fetch recomputes the hash; a mismatch is error `H1005` and nothing is built. The content hash, not the commit hash alone, is the integrity check, so the guarantee does not depend on the hash algorithm the git host uses.
+
+**Cache, offline and vendored operation.** Fetched repositories are kept in a per-user cache, `HUROS_CACHE` or a `huros` directory in the user's cache directory, keyed by URL and content hash. With `--offline`, only the cache and the `vendor` folder are used, and a missing package is error `H1006`. `huros fetch --vendor` copies every dependency into `vendor/NAME-VERSION/` in the source root; when that folder exists, builds use it, verify it against the lockfile, and never access the network.
+
+**No code at fetch or build time.** Fetching and compiling never run code from a dependency: there are no build scripts, compile-time evaluation cannot perform input or output beyond `embedfile` within the package, and git submodules are not fetched. Credentials for private repositories come from the user's git configuration.
+
+## The lockfile {#lockfile}
+
+`huros fetch`, and any command that has to resolve dependencies, writes `huros.lock` in the source root. It is TOML and is meant to be committed with the sources.
+
+```toml
+# Written by huros fetch. Edit the manifest instead of this file.
+version = 1
+
+[[package]]
+name = "textformat"
+source = "git+https://example.org/huros/textformat.git"
+line = "2"
+requested = "2.1"
+selected = "2.3.0"
+commit = "9b8e1f0c2d4a6b8c0e2f4a6c8e0b2d4f6a8c0e2f"
+content = "sha256:5d1e0c2b6f0a9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d"
+dependencies = ["unicodetables 2"]
+
+[[package]]
+name = "unicodetables"
+source = "git+https://example.org/huros/unicodetables.git"
+line = "2"
+requested = "2.0"
+selected = "2.0.1"
+commit = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d"
+content = "sha256:0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+dependencies = []
+```
+
+When the lockfile exists and agrees with the manifests, commands use it as is. When a manifest adds, removes or changes a dependency, only the affected part of the graph is resolved again and the lockfile is updated, unless `--locked` is given, in which case the command fails with `H1007`. `huros fetch --update` resolves every branch dependency again and reports newer releases available in each compatibility line; `huros fetch --update NAME` raises the manifest request of NAME to the newest release in its line and resolves again.
+
+## Diagnostic catalogue {#diagnostic-catalogue}
+
+| Code | Meaning |
+|---|---|
+| `H0001` to `H0024` | Lexical errors: line endings, tabs, indentation, comments, characters, literals, escapes, interpolation, documentation placement, continuation lines. |
+| `H0101` | Unexpected token, or a construct in a position the grammar does not allow. |
+| `H0102`, `H0103`, `H0104` | Mixed `and` and `or`; chained comparisons; mixed bitwise and arithmetic operators. |
+| `H0201` | Unknown name. |
+| `H0203` | Name or module not visible from here. |
+| `H0204` | Cycle between packages. |
+| `H0205` | Duplicate declaration. |
+| `H0206` | Dependency name equal to a standard library module or the package's own name. |
+| `H0207` | Module not available on the compilation target. |
+| `H0301` | Type mismatch. |
+| `H0302` | Conversion with `T(x)` that is not exact; use `convert`, `truncate`, `saturate` or `nearest`. |
+| `H0303`, `H0304` | Result type required for a recursive function; type required on an exported declaration. |
+| `H0305` | `match` does not cover every value. |
+| `H0306`, `H0307` | Failure not handled; value not used. |
+| `H0308` | Interface not satisfied, or satisfied ambiguously. |
+| `H0309` | Literal outside the range of its type. |
+| `H0310` | Type cannot be inferred. |
+| `H0311` | Format specification does not apply to the type. |
+| `H0312` | Integer vector arithmetic outside `wrapping` or `saturating`. |
+| `H0316`, `H0317`, `H0318` | Not evaluable at compile time; compile-time limit exceeded; trap during compile-time evaluation. |
+| `H0401` | Use of a moved value. |
+| `H0402`, `H0403` | Access conflicting with a live read loan; access conflicting with a live edit loan. |
+| `H0404` | Overlapping arguments in one call where one is edited. |
+| `H0405`, `H0406` | Place destroyed or moved while a loan of it is live. |
+| `H0407`, `H0415` | Returned value depends on a local; returned value not covered by the `from` clause. |
+| `H0408` | Value in a result region would outlive its block, or the region is disabled. |
+| `H0409` | Assignment or edit of an immutable place. |
+| `H0410`, `H0411` | Value moved in an earlier loop iteration; move out of an element. |
+| `H0412` | Loan of a field of a packed or bits structure. |
+| `H0413`, `H0414` | Missing `move` or `edit` marker. |
+| `H0416` | Value that depends on a local stored into a place rooted in a parameter. |
+| `H0501`, `H0502` | Read before assignment; constant assigned more than once. |
+| `H0601`, `H0602`, `H0603` | Type not sendable; not shareable; value crossing to a new thread depends on local storage. |
+| `H0701` | Residual check forbidden by `pragma checks`. |
+| `H0704` | Call of a `targetfeature` function without a matching feature test. |
+| `H0801`, `H0802` | Unchecked operation outside an unchecked context; unchecked code denied by policy. |
+| `H0803` | Type not allowed in a foreign signature. |
+| `H0804` | Body of a `naked` function is not a single unchecked block of assembly. |
+| `H0805`, `H0806` | Unchecked block without a reason; unchecked function without `safety` documentation. |
+| `H0807` | Dependency's unchecked code differs from its audited hash. |
+| `H0808` | Freestanding program without a trap handler. |
+| `H0901` | Conformance would need a function from a third module. |
+| `H1001` to `H1007` | Manifest syntax, unknown field, invalid value, unsatisfiable dependency requests, integrity mismatch, missing package while offline, lockfile out of date with `--locked`. |
+| `W0101` | Identifier differs from a reserved word only in letter case. |
+| `W0205` | Declaration shadows a prelude name. |
+| `W0302` | Implicit copy larger than 256 bytes. |
+| `W0314` | Unreachable `case`. |
+| `W0901` | Use of a deprecated declaration. |
+
+Every diagnostic is printed in the same format: the severity, the code, the file, line and column; the message; the relevant source lines with markers under the spans involved and a short label for each; and, where useful, a `why` line and a `help` line, as in [Section 5.12](#safety-examples){.xref}.

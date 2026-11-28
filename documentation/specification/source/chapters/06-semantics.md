@@ -1,0 +1,332 @@
+# Program semantics {#semantics}
+
+## Evaluation order {#evaluation-order}
+
+Huros fixes the order of evaluation so that a program has one meaning on every target. (G2, G3)
+
+- Operands of binary operators are evaluated left to right. `and` and `or` evaluate their right operand only when the left operand does not decide the result.
+- The arguments of a call are evaluated left to right after the callee expression, and the receiver of a method call is evaluated first. Loans for the call are created after all arguments are evaluated ([Section 5.5](#loans){.xref}).
+- In an assignment, the index expressions of the target place are evaluated first, then the value, then the old value of the place is destroyed and the new value stored. A compound assignment evaluates the target place once.
+- The fallback of `else` is evaluated only when the left operand is absent or failed.
+- Integer and floating-point expressions are evaluated in the order written; the compiler does not reassociate them, except floating-point operations under `pragma floatingpoint relaxed`.
+
+## Initialization and destruction {#initialization}
+
+**Definite initialization.** A local declared without an initializer must be assigned on every path before it is read (`H0501`). A `constant` declared without an initializer may be assigned exactly once on every path (`H0502`), which allows a constant to be computed by an `if` or `match` without making it a variable. A structure is constructed with all of its fields at once, so a partially constructed structure never exists. `memory.uninitialized of T` provides storage that is filled later; reading it is unchecked.
+
+```huros
+function string sizename(integer bytes)
+    constant string name
+    if bytes < 1024
+        name = "small"
+    elseif bytes < 1048576
+        name = "medium"
+    else
+        name = "large"
+    return name
+```
+
+**Cleanup.** A module may declare `function cleanup(edit T value)` for a structure or enumeration type T that it declares. When a value of T is destroyed, its cleanup function runs, then its fields are destroyed. A type with a cleanup function is not copyable. A cleanup function cannot fail and cannot be called directly; it runs exactly once for each value that is destroyed.
+
+**Order.** Local values are destroyed in reverse order of declaration when their block ends, after the block's deferred statements have run. Temporaries are destroyed at the end of the statement that created them, in reverse order of creation. Fields are destroyed in reverse declaration order, and array elements from the last to the first. A moved value is not destroyed by its old place ([Section 5.4](#ownership){.xref}).
+
+**Ending a value without cleanup.** `memory.forget(take T value)` ends a value without running its cleanup function. It is checked code, because skipping cleanup can leak resources but cannot make memory unsafe.
+
+**Traps.** When a program traps, no cleanup function and no deferred statement runs; the operating system reclaims the process's resources ([Section 6.13](#traps){.xref}).
+
+## Error handling {#errors}
+
+Errors are values. A function that can fail declares the error type with `fails`; any type may be an error type, and an enumeration is the usual choice. `fail expression` ends the function with that error. There are no exceptions, and no unwinding tables are generated. (G1, G3)
+
+A call of a failable function must be handled at the call site, in one of five ways; leaving it unhandled is error `H0306`.
+
+| Form | Effect |
+|---|---|
+| `try call` | On failure, the enclosing function fails with the same error. The enclosing function's error type must be the same type, or an enumeration with exactly one variant whose single payload has the callee's error type, in which case the error is wrapped in that variant. |
+| `must call` | On failure, the program traps with `T0004`; the trap report includes the error's text when its type is `printable`. |
+| `call else fallback` | On failure, the fallback is used; the error is discarded. |
+| `constant result = call` | The value has type `outcome of (T, E)` and must be used (`H0307`). |
+| `match call` | Cases `success(value)` and `failure(error)` handle both outcomes. |
+
+The same forms apply to optional values: `try` returns `none` from a function whose result type is optional, `must` traps on `none`, and `else` supplies a value. In a function that declares `fails E`, `try` cannot be applied to an optional because there is no error value to report; `else fail` supplies one.
+
+A function's `from` clause covers its error value as well as its result, so an error may carry a view of an argument.
+
+```huros
+import strings
+
+enumeration ConfigError
+    missingseparator
+    badnumber(strings.parseerror cause)
+
+function integer readport(string line) fails ConfigError
+    constant parts = strings.splitonce(line, "=") else fail ConfigError.missingseparator
+    constant port = try strings.parseinteger(parts.1)
+    return port
+
+function main()
+    constant port = readport("port=8080") else 80
+    print("port {port}")
+```
+
+```output
+port 8080
+```
+
+`try strings.parseinteger(...)` wraps the `strings.parseerror` into `ConfigError.badnumber`, because that is the only variant of `ConfigError` whose payload has that type.
+
+**Cost.** A failable function returns its result and a discriminant together, in registers when they fit. Handling a failure costs one branch on the discriminant at each call site, which is what a hand-written error code costs. (G1)
+
+**`main`.** `main` may declare `fails E`. If it fails, the program writes `error:` followed by the error's text to standard error, when E is `printable`, and exits with status 1.
+
+## Pattern matching {#pattern-semantics}
+
+The subject of a `match` is evaluated once. When the subject is a place, payload bindings are read loans of the matched parts; `match edit place` makes them edit loans; when the subject is a temporary value, bindings receive the parts by ownership. Cases are tried in order. A guard is evaluated only when its patterns match, and may refer to the bindings.
+
+Exhaustiveness is decided at compile time for enumerations, `boolean`, optionals, outcomes, tuples of these, and integer types whose ranges are covered by the cases. A `match` without `else` that does not cover every value is error `H0305`, which names one value that is not covered. A case that no value can reach is warning `W0314`.
+
+## Closures {#closures}
+
+A nested function, and an anonymous function, may use local names of the enclosing function. Each such use is a **capture**. Captures are loans by default: a variable that the closure only reads is captured by a read loan, and a variable it assigns or edits is captured by an edit loan. The `take` clause instead captures the named variables by ownership: a copyable value is copied and any other value is moved into the closure. (G3)
+
+A closure is a value. Its anchor set is the set of its captured loans together with the anchors of the values it owns, so the ordinary rules of [Chapter 5](#safety){.xref} decide where it may go: a closure that captures loans can be called, passed to a function and stored in a local, but cannot outlive the variables it captures. A closure that captures nothing by loan and owns only unanchored values satisfies `unanchored` and may be stored anywhere or sent to another thread.
+
+A closure that captures a variable for editing is an **editing closure**. Calling it requires edit access to it, so a function that accepts one declares the parameter in `edit` or `take` mode, and two editing closures over the same variable cannot be alive at the same time ([Section 5.12](#example-race){.xref}).
+
+Each closure has its own type, a structure holding its captures. A generic function whose parameter is bounded by a function type is specialised for each closure, so the call is direct and can be inlined. The erased form `function R (P)` is two addresses, the code and the closure's state, and its calls are indirect. When a function returns one of its nested closures as an erased value, the closure's state is placed in the caller's result region ([Section 5.7](#result-regions){.xref}); `memory.box` holds a closure for longer. No closure ever allocates on the heap implicitly. (G1)
+
+```huros
+function function integer (integer) makeadder(integer amount)
+    function add(integer value) take amount
+        return value + amount
+    return add
+
+function main()
+    constant addfive = makeadder(5)
+    print("{addfive(10)}")
+```
+
+```output
+15
+```
+
+## Generics and conformance {#generic-semantics}
+
+**Checking.** A generic declaration is checked once, at its definition, against the bounds in its `where` clause or type parameter list. Only the operations those bounds provide may be applied to values of a type parameter.
+
+**Specialisation.** Each combination of type and value arguments used in the program produces one specialised copy of the declaration. Identical machine code produced for different arguments may be merged by the linker. No type information exists at run time.
+
+**Conformance.** A type X satisfies an interface I when, for each required function of I that has no default body, a function with the same name and a matching signature (with X substituted for the conforming type) is declared in the module that declares X or in the module that declares I. Required functions with default bodies use the default when no such function exists. Associated types are determined by matching the signatures. Functions declared in any third module are never considered, which makes conformance **coherent**: whether X satisfies I, and through which functions, is the same in every module of every program. Two candidate functions for one requirement are error `H0308`; a third-module function that would otherwise satisfy a requirement is reported with error `H0901` to explain why it does not count.
+
+**Operators.** An operator applied to values of a declared type calls the function of the corresponding prelude interface: `+` calls `add`, `-` calls `subtract`, `*` calls `multiply`, `/` calls `divide`, `%` calls `remainder`, unary `-` calls `negate`, `==` and `!=` call `equals`, and `<`, `<=`, `>` and `>=` call `compare`. Bitwise operators apply only to integer and vector types.
+
+**Names.** Within one module, two functions may share a name only if the types of their first parameters differ. A call selects among them by the type of its first argument, so that a module can declare `compare` for each of several types without any other form of overloading. Functions named `create` are the one exception: a module declares at most one `create` per type it declares, it is selected by its result type, and it is called only through type calls ([Section 3.4](#calls){.xref}).
+
+## Compile-time evaluation {#compile-time}
+
+The following are evaluated at compile time: initializers of module-level constants and variables, default values of parameters and fields, array lengths and other value arguments of generic types, explicit enumeration values, conditions of `pragma when`, arguments of `staticassert`, and the operand of `compiletime(expression)`.
+
+The compile-time evaluator executes the checked program representation with the same semantics as the target: integer widths, layout and `target` properties are those of the compilation target. It supports every checked operation. It rejects unchecked operations, foreign calls, thread creation, input and output other than `embedfile`, and reads of module-level variables (`H0316`). A trap during compile-time evaluation is error `H0318`, which reports the trap code and the evaluation path. Evaluation is limited to 100 million operations per declaration by default (`build.compiletimelimit`); exceeding the limit is error `H0317`. Evaluation is deterministic, so compile-time results do not depend on the host machine. Strings and arrays created at compile time become static data.
+
+**Configuration conditions.** A configuration condition is an expression built only from literals, compile-time constants, the properties of the `target` module and the operators `and`, `or`, `not`, `==` and `!=`. It is evaluated before names are resolved. `pragma when condition` before a declaration includes the declaration only when the condition holds. An `if` statement whose condition is a configuration condition has its unselected branches parsed but not resolved or type-checked, so they may name declarations that exist only on other targets.
+
+```huros
+pragma linkname "getpid"
+pragma when target.os != windows
+foreign function integer32 systemprocessid()
+
+function integer32 currentprocess()
+    if target.os == windows
+        return 0
+    else
+        unchecked "getpid has no preconditions"
+            return systemprocessid()
+```
+
+## Concurrency and parallelism {#concurrency}
+
+Huros programs run on operating-system threads created by the `threads` module. There are no coroutines and no runtime scheduler (G1); parallel work, structured or not, is expressed with ordinary functions and closures checked by the rules of [Chapter 5](#safety){.xref}.
+
+**Thread-safety properties.** The compiler derives two properties for every type.
+
+- **sendable**: a value can be moved to another thread, or an edit loan of it can be used by another thread.
+- **shareable**: read loans of a value can be used by several threads at the same time.
+
+Scalars, `string` and unanchored owned values of such types are both. A structure, tuple, array, optional or enumeration is sendable or shareable when all its components are. `read T` is sendable and shareable when T is shareable; `edit T` is sendable when T is sendable. `view of T` is sendable and shareable when T is shareable; `editview of T` is sendable when T is sendable. Pointers are neither. `memory.cell of T`, which allows mutation through read loans on one thread, is sendable but not shareable. Atomics, `sync.mutex of T`, `sync.readwritelock of T` and `sync.channel of T` are shareable when their contents are sendable. A closure is sendable when all its captures are, and shareable when all its captures are shareable and it has no edit captures. `pragma assume` asserts either property for a structure that holds pointers and is listed in the audit report.
+
+**Threads.**
+
+- `threads.spawn(task)` runs a closure on a new thread and returns a handle that must be joined or detached (`H0307`). The closure must be `sendable` and `unanchored`, because the new thread may outlive the caller's locals.
+- `threads.join(first, second)` runs two closures in parallel and returns when both have finished. Because it returns only after both have finished, the closures may hold loans of the caller's locals; they need only be `sendable`.
+- `threads.scope(body)` passes a group to `body`; closures started with `group.start(task)` may hold loans of anything that outlives the `scope` call, and all of them have finished when `scope` returns.
+- `threads.parallelfor(range, body)` calls `body` for each index of a range on several threads; `body` must be `shareable`.
+
+```huros
+import threads
+
+function integer total(view of integer values)
+    variable sum = 0
+    for value in values
+        sum += value
+    return sum
+
+function main()
+    constant numbers = [4, 8, 15, 16, 23, 42]
+    constant halves = numbers.splitat(3)
+    variable leftsum = 0
+    variable rightsum = 0
+    function sumleft()
+        leftsum = total(halves.0)
+    function sumright()
+        rightsum = total(halves.1)
+    threads.join(move sumleft, move sumright)
+    print("{leftsum + rightsum}")
+```
+
+```output
+108
+```
+
+The two closures edit different variables and read shared, immutable views, so the call is accepted. If both edited `leftsum`, the second closure would be rejected with `H0403`, as in [Section 5.12](#example-race){.xref}.
+
+**Memory model.** A program without data races, which every checked program is, behaves as if the operations of all threads were interleaved in some order consistent with each thread's program order. Atomic operations take an ordering from `atomics.ordering`: `relaxed`, `acquire`, `release`, `acquirerelease` and `sequential`, with the semantics of LLVM's monotonic, acquire, release, acq_rel and seq_cst orderings. Fences are `atomics.fence(ordering)`. Atomic types exist for integers up to 64 bits, `boolean` and pointers on every target, and for 128-bit integers where `target.hasfeature("atomic128")` holds. (G4)
+
+**Thread-local storage.** A module-level variable declared with `pragma threadlocal` has one instance per thread. Because only its own thread can reach an instance, its type need not be shareable.
+
+**Event-driven input and output.** `io.poller` waits for readiness of many sockets and files at once. A server keeps the state of each connection in an ordinary structure and advances it when the poller reports readiness. This is how servers handle many connections without coroutines (G6).
+
+**GPU kernels.** A function with `pragma callingconvention ptxkernel` compiled for the `nvptx64-nvidia-cuda` target is a GPU kernel. Every GPU thread runs the kernel with the same arguments. Kernel parameters are views of shareable types, which all threads read, and `gpu.outputview of T`, whose only element access, `mine()`, returns the element at the thread's global index; distinct threads therefore write distinct elements, and data races are excluded by construction. Shared block memory is reached only through unchecked operations of the `gpu` module, because its safety depends on barrier placement that the compiler does not verify. Launching a kernel from host code is an unchecked call, since the host compiler cannot verify the kernel's signature across the device boundary ([Section 9.27](#library-gpu){.xref}).
+
+## Modules, packages and visibility {#modules}
+
+A **[module]{.ix}** is one source file. A **[package]{.ix}** is a directory with a manifest ([Section 8.7](#manifest){.xref}); its modules live in the `source` directory. The path of a module is the package name followed by its directory path within `source` and its file name, joined by dots: `source/net/http.huros` in the package `web` is `web.net.http`.
+
+The first word of an import path is a standard library module, a dependency named in the manifest, or the current package's own name. A dependency name that equals a standard library module or the package's own name is error `H0206` when the manifest is read, so an import path always has one meaning.
+
+A declaration is visible only inside its module unless it is marked `export`. Fields are exported individually. Enumeration variants and interface members are visible wherever their declaration is. A package may list modules in `package.private`; other packages cannot import those modules (`H0203`). `export from module import name` re-exports a name.
+
+Modules of one package may import each other in cycles, because every module's interface consists of declared signatures. Packages form an acyclic graph (`H0204`). There are no module initializers: every module-level value is computed at compile time, so the order of modules has no effect at run time.
+
+A name is looked up in the enclosing blocks from the innermost outward, then among the module's declarations, then among imported names, then in the prelude. Two declarations of one name in one scope are error `H0205`, except functions that differ in the type of their first parameter.
+
+## Foreign function interface {#ffi}
+
+A `foreign` declaration describes a function or variable that the linker resolves to code or data outside Huros. Calling a foreign function and using a foreign variable require an unchecked context.
+
+- `pragma linkname` gives the symbol name; without it the Huros name is used.
+- `pragma callingconvention` gives the convention; foreign functions default to `system`, the target's standard convention for calls between separately compiled languages, such as the System V convention on Linux, the Microsoft x64 convention on Windows and AAPCS64 on 64-bit Arm.
+- `pragma library` names a library to link; `pragma variadic` passes extra arguments with the target's variadic convention.
+
+Only **foreign-compatible** types may appear in foreign signatures (`H0803`): integers of widths 8, 16, 32 and 64, `integer` and `unsignedinteger`, `float32` and `float64`, `boolean`, `pointer of T`, `optional of pointer of T`, structures with `pragma layout system` whose fields are foreign-compatible, enumerations with a representation, and `foreignfunction of S` for callbacks, which is the address of a module-level function declared with `pragma callingconvention system`.
+
+Text crosses the boundary explicitly: `strings.zeroterminated(text)` returns a fresh copy with a terminating zero byte, and the unchecked function `strings.fromzeroterminated(address)` reads one back and validates its encoding.
+
+A Huros function becomes callable from foreign code when it is exported, has `pragma linkname` and `pragma callingconvention system`, and uses only foreign-compatible types. A trap inside it ends the process; no unwinding crosses the boundary.
+
+```huros
+pragma linkname "write"
+pragma callingconvention system
+foreign function integer systemwrite(integer32 descriptor, pointer of unsignedinteger8 data, unsignedinteger count)
+
+function integer writestandardoutput(view of unsignedinteger8 bytes)
+    if bytes.length == 0
+        return 0
+    unchecked "bytes is a valid view, so start and length describe readable memory"
+        return systemwrite(1, bytes.start, bytes.length)
+```
+
+## Allocators {#allocators}
+
+Huros has no implicit allocator. Every type that allocates is constructed with an **[allocator]{.ix}** value, and the allocator's type determines what happens when memory runs out. (G1)
+
+- An allocator is a value of a type that satisfies `memory.allocator`, which declares an associated type `failure` and the functions `allocate`, `release` and `resize`. Implementing it requires unchecked code.
+- `memory.heap` is the operating system's heap. Its failure type is `never`: exhaustion traps with `T0012`, so growth operations on containers that use it need no error handling.
+- `memory.fallibleheap` is the same heap with failure type `memory.outofmemory`.
+- `memory.arena` hands out memory from a buffer provided by the caller and releases it all at once; its failure type is `memory.outofmemory`. Containers refer to an arena through a read loan, so they cannot outlive it.
+- `memory.pagesource` maps pages from the operating system.
+
+Containers take the allocator type as a type parameter with `memory.heapallocator` as its default, so `list of integer` is a list that uses the heap. A growth operation has the clause `fails A.failure`; with the heap that clause is `fails never` and the call needs no handling, while with an arena or a fallible heap the caller handles `memory.outofmemory`. Freestanding programs have no heap and use arenas and pools over static buffers.
+
+```huros
+import memory
+from collections import list
+
+function integer sumsquares(integer count) fails memory.outofmemory
+    variable storage = array of (unsignedinteger8, 4096) (0)
+    constant arena = memory.arena(edit storage)
+    variable squares = list of integer (read arena)
+    for value in 0 until count
+        try squares.append(value * value)
+    variable total = 0
+    for square in squares
+        total += square
+    return total
+```
+
+Ownership graphs that are not trees use explicit library types: `memory.box` owns one heap value, `memory.shared` and `memory.atomicshared` count references for values that have several owners, and `collections.pool` stores values addressed by handles, which is the usual representation of graphs, scene trees and entity systems.
+
+## Freestanding programs and hardware access {#hardware}
+
+A target is **hosted** when it has an operating system and **freestanding** otherwise ([Section 8.8](#target-names){.xref}). A freestanding program has no `main`; its entry point is a function with `pragma entry` and result type `never`, and it must declare a trap handler with `pragma traphandler` (`H0808`). Static storage must be initialized before the entry function runs; for processors that start at the entry symbol directly, the `hardware` library provides `naked` start-up functions that set the stack pointer, copy initialized data and clear zeroed data before calling the entry function. Modules of the hosted layer are unavailable ([Section 9.1](#library-layers){.xref}).
+
+**Device registers.** `hardware.register of T` performs volatile loads and stores of a device register. Creating one from an address is unchecked; using it is checked ([Section 5.11](#unchecked){.xref}).
+
+**Interrupts.** A function with `pragma callingconvention interrupt` is an interrupt handler on targets that define one; `pragma section` places vector tables. Handlers may use the result region ([Section 5.7](#result-regions){.xref}).
+
+**Instruction set features.** `pragma targetfeature` compiles one function for additional features. Such a function may be called from code compiled without those features only inside the true branch of `if simd.supports("feature")`, a run-time test, or where `target.hasfeature("feature")` holds at compile time (`H0704`).
+
+```huros
+import simd
+
+pragma targetfeature "avx2"
+function integer32 sumwide(view of integer32 values)
+    variable integer32 total = 0
+    for value in values
+        total += value
+    return total
+
+function integer32 sumall(view of integer32 values)
+    if simd.supports("avx2")
+        return sumwide(values)
+    variable integer32 total = 0
+    for value in values
+        total += value
+    return total
+```
+
+**Inline assembly.** `assembly(template, operands...)` emits target instructions inside an unchecked block. The template is a string literal in which `{0}`, `{1}` and so on name the operands in order; braces in it never mean interpolation. Operands are `input(value, constraint)`, `output(place, constraint)` and `inputoutput(place, constraint)`, where the constraint names a register class (`"register"`, `"vector"`) or a specific register. `clobbers(...)` lists registers and `"memory"` the code changes without declaring, and `options(...)` takes `"pure"`, `"nomemory"`, `"readonly"`, `"nostack"`, `"preservesflags"` and `"noreturn"`. The form maps directly to LLVM inline assembly.
+
+```huros
+pragma when target.architecture == x64
+function unsignedinteger64 timestamp()
+    variable unsignedinteger32 low = 0
+    variable unsignedinteger32 high = 0
+    unchecked "rdtsc writes only eax and edx, which are declared as outputs"
+        assembly("rdtsc", output(low, "eax"), output(high, "edx"), options("nomemory", "nostack"))
+    return (unsignedinteger64(high) << 32) | unsignedinteger64(low)
+```
+
+## Traps {#traps}
+
+A **trap** ends the program at the operation that cannot proceed. No deferred statement or cleanup function runs.
+
+| Code | Cause |
+|---|---|
+| `T0001` | An index or range outside the bounds of an array, view or string. |
+| `T0002` | Integer overflow, including negation and division of the signed minimum. |
+| `T0003` | Division or remainder by zero. |
+| `T0004` | `must` applied to `none` or to a failure. |
+| `T0005` | The result region is exhausted. |
+| `T0006` | The stack is exhausted. |
+| `T0007` | `assert` or `debugassert` received `false`. |
+| `T0008` | `unreachable()` was reached. |
+| `T0009` | `trap(message)` was called. |
+| `T0010` | A shift amount is not less than the bit width. |
+| `T0011` | A string offset is not on a character boundary. |
+| `T0012` | An allocator whose failure type is `never` ran out of memory. |
+
+**Hosted targets.** The trap path writes standard output that is buffered and not being written by another thread, then writes a report to standard error: the code, the source location and function, a message, and a backtrace when debug information is present. It then ends the process abnormally: by raising the abort signal on POSIX systems, by a fail-fast exception on Windows, and with the WebAssembly `unreachable` instruction on WebAssembly targets. A trap in any thread ends the whole process.
+
+**Freestanding targets.** The trap path calls the function declared with `pragma traphandler`, passing a `diagnostics.trapinfo` with the code, the location and a static message. The handler has result type `never`; it typically records the information and resets the device.
+
+**Tests.** `huros test` runs each test in its own process on hosted targets, so a trap fails one test and the others still run ([Section 8.4](#tool-test){.xref}).

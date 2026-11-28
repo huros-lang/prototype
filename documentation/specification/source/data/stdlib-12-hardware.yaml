@@ -1,0 +1,122 @@
+name: hardware
+layer: freestanding
+availability: every target; interrupt and barrier functions map to the target's instructions, and on hosted targets interrupt control is unavailable (`H0207`)
+depends: []
+summary: Device registers, interrupt control, barriers, cycle counters and start-up code for bare-metal programs.
+description: |
+  Creating a register from an address is the single unchecked step in most drivers; the rest of a driver is checked code ([Section 5.11](#unchecked){.xref}). The module also provides `naked` start-up functions for each supported microcontroller family, which set the stack pointer, copy initialized data, clear zero-initialized data and call the function marked `pragma entry`.
+types:
+  register:
+    declaration: export structure register of T where T is registervalue
+    semantics: A device register at a fixed address. Every load and store is a volatile access of exactly the width of T, never merged, split or removed.
+  registervalue:
+    declaration: export interface registervalue of T
+    semantics: Satisfied by `unsignedinteger8`, `unsignedinteger16`, `unsignedinteger32`, `unsignedinteger64` and structures with `pragma layout bits` of those widths.
+  interruptstate:
+    declaration: export structure interruptstate
+    semantics: Whether interrupts were enabled, as returned by `disableinterrupts`.
+functions:
+  - name: create
+    signature: export unchecked function register of T create(pointer of T address) where T is registervalue
+    semantics: A register at `address`.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: "`address` is a device register of type T that is valid for the program's lifetime, and no other register value refers to it, except through loans of this one."
+    example: |
+      unchecked "0x40021000 is the clock control register of the board"
+          variable clock = hardware.register of unsignedinteger32 (pointer of unsignedinteger32.fromaddress(0x40021000))
+          clock.store(clock.load() | 1)
+  - name: load
+    signature: export function T load(read register of T device) where T is registervalue
+    semantics: A volatile load.
+    errors: none
+    complexity: one load instruction
+    allocation: none
+    safety: none
+    example: |
+      unchecked "0x40011004 is the status register of the board's UART"
+          constant status = hardware.register of unsignedinteger32 (pointer of unsignedinteger32.fromaddress(0x40011004))
+          constant ready = (status.load() & 0x80) != 0
+          ignore(ready)
+  - name: store
+    signature: export function store(edit register of T device, T value) where T is registervalue
+    semantics: A volatile store.
+    errors: none
+    complexity: one store instruction
+    allocation: none
+    safety: none
+    example: |
+      unchecked "0x40011008 is the data register of the board's UART"
+          variable data = hardware.register of unsignedinteger32 (pointer of unsignedinteger32.fromaddress(0x40011008))
+          data.store(65)
+  - name: disableinterrupts
+    signature: export function interruptstate disableinterrupts()
+    semantics: Disables interrupts and returns whether they were enabled.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      constant previous = hardware.disableinterrupts()
+      hardware.restoreinterrupts(previous)
+  - name: restoreinterrupts
+    signature: export function restoreinterrupts(interruptstate previous)
+    semantics: Enables interrupts if `previous` says they were enabled.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      hardware.restoreinterrupts(hardware.disableinterrupts())
+  - name: enableinterrupts
+    signature: export function enableinterrupts()
+    semantics: Enables interrupts.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      hardware.enableinterrupts()
+  - name: waitforinterrupt
+    signature: export function waitforinterrupt()
+    semantics: Halts the processor until an interrupt arrives, using the target's wait instruction.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      hardware.waitforinterrupt()
+  - name: criticalsection
+    signature: export function R criticalsection(take F body) where R is type, F is function R ()
+    semantics: Runs `body` with interrupts disabled and restores the previous state afterwards, including when `body` returns early.
+    errors: none
+    complexity: the cost of `body` plus two instructions
+    allocation: none
+    safety: none
+    example: |
+      variable ticks = 0
+      function increment()
+          ticks += 1
+      hardware.criticalsection(move increment)
+  - name: memorybarrier
+    signature: export function memorybarrier()
+    semantics: Orders all earlier memory accesses, including device accesses, before all later ones; `instructionbarrier` instead flushes the instruction pipeline after code or configuration changes.
+    related: [instructionbarrier]
+    errors: none
+    complexity: one barrier instruction
+    allocation: none
+    safety: none
+    example: |
+      hardware.memorybarrier()
+  - name: cyclecount
+    signature: export function unsignedinteger64 cyclecount()
+    semantics: The processor's cycle or time-stamp counter, where the target has one readable at the program's privilege level; zero otherwise.
+    errors: none
+    complexity: one instruction
+    allocation: none
+    safety: none
+    example: |
+      constant start = hardware.cyclecount()
+      constant finish = hardware.cyclecount()
+      ignore(finish >= start)

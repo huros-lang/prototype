@@ -1,0 +1,132 @@
+name: gpu
+layer: freestanding
+availability: device functions on `nvptx64-nvidia-cuda`; host functions on hosted Linux and Windows targets with the NVIDIA driver installed
+depends: [memory]
+summary: Thread indices, barriers and race-free outputs for GPU kernels, and device memory and kernel launch for host programs.
+description: |
+  Kernels are Huros functions with `pragma callingconvention ptxkernel`, compiled for the `nvptx64-nvidia-cuda` target to PTX text, which the host embeds with `embedfile` and loads at run time; the NVIDIA driver compiles PTX for the installed GPU ([Section 6.8](#concurrency){.xref}). The host functions call the NVIDIA driver library, loaded when `opendevice` is first called; the program does not link against it.
+types:
+  outputview:
+    declaration: export structure outputview of T
+    semantics: A kernel output through which each GPU thread can write only the element at its own global index. It is not copyable, and each GPU thread receives its own value as a `take` parameter of the kernel.
+  device:
+    declaration: export structure device
+    semantics: An open GPU and its driver context. Host only.
+  devicebuffer:
+    declaration: export structure devicebuffer of T
+    semantics: Memory on the device for a number of T values, released when the buffer is destroyed. Host only.
+  kernelmodule:
+    declaration: export structure kernelmodule
+    semantics: A loaded PTX module. Host only.
+  error:
+    declaration: |
+      export enumeration error
+          nodevice
+          driverunavailable
+          outofmemory
+          invalidimage
+          launchfailed(integer32 code)
+    semantics: Failures reported by the driver.
+functions:
+  - name: globalindex
+    signature: export function unsignedinteger32 globalindex()
+    semantics: The index of the calling thread across the whole grid in the first dimension. `threadindex`, `blockindex`, `blockdimension` and `griddimension` give the components it is computed from.
+    related: [threadindex, blockindex, blockdimension, griddimension]
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      constant index = gpu.globalindex()
+      ignore(index)
+  - name: barrier
+    signature: export function barrier()
+    semantics: Waits until every thread of the block has reached the barrier.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: Every thread of the block must reach the same barrier, which the documentation of each kernel states; a barrier in divergent control flow hangs the block but does not corrupt memory.
+    example: |
+      gpu.barrier()
+  - name: mine
+    signature: export function edit T mine(edit outputview of T output) from output where T is type
+    semantics: An edit loan of the element at the calling thread's global index. Different threads receive different elements, so concurrent writes cannot race.
+    errors: "`T0001` when the global index is not less than the output's length."
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      function scale(view of float32 input, take gpu.outputview of float32 output) comment the parameters of a kernel
+          constant slot = output.mine()
+          slot = input[gpu.globalindex()] * 2.0
+  - name: opendevice
+    signature: export function device opendevice(unsignedinteger ordinal) fails error
+    semantics: Opens the GPU with the given ordinal. Host only.
+    errors: "`nodevice`, or `driverunavailable` when the driver library cannot be loaded."
+    complexity: the driver's initialization time
+    allocation: driver resources, released when the device is destroyed
+    safety: none
+    example: |
+      if constant card = gpu.opendevice(0)
+          print("opened")
+      else
+          print("no GPU")
+  - name: allocatebuffer
+    signature: export function devicebuffer of T allocatebuffer(read device card, unsignedinteger count) fails error where T is copyable
+    semantics: Device memory for `count` values. Host only.
+    errors: "`outofmemory`."
+    complexity: the driver's allocation time
+    allocation: device memory
+    safety: none
+    example: |
+      if constant card = gpu.opendevice(0)
+          constant buffer = must card.allocatebuffer of float32 (1024)
+          ignore(buffer)
+  - name: upload
+    signature: export function upload(edit devicebuffer of T buffer, view of T values) fails error where T is copyable
+    semantics: Copies host values to the device buffer, which must have the same length. `download` copies in the other direction into an editview.
+    related:
+      - name: download
+        signature: export function download(read devicebuffer of T buffer, editview of T values) fails error where T is copyable
+    errors: "`T0001` for different lengths; driver errors as `error`."
+    complexity: linear, at the speed of the bus
+    allocation: none
+    safety: none
+    example: |
+      if constant card = gpu.opendevice(0)
+          variable buffer = must card.allocatebuffer of float32 (4)
+          must buffer.upload([1.0, 2.0, 3.0, 4.0])
+  - name: loadmodule
+    signature: export function kernelmodule loadmodule(read device card, view of unsignedinteger8 image) fails error
+    semantics: Loads PTX text, such as a file embedded with `embedfile`. Host only.
+    errors: "`invalidimage` when the driver rejects the text."
+    complexity: the driver's compilation time
+    allocation: driver resources
+    safety: none
+    example: |
+      if constant card = gpu.opendevice(0)
+          if constant code = card.loadmodule(embedfile("kernels.ptx"))
+              print("loaded")
+  - name: launch
+    signature: export unchecked function launch(read kernelmodule code, string name, array of (unsignedinteger32, 3) grid, array of (unsignedinteger32, 3) block, view of pointer of unsignedinteger8 arguments) fails error
+    semantics: Starts the named kernel with the given grid and block dimensions. Host only.
+    errors: "`launchfailed` with the driver's code."
+    complexity: constant for the launch; the kernel runs asynchronously until `synchronize`
+    allocation: none
+    safety: The kernel exists in the module, and `arguments` holds, in order, the addresses of values whose types and layouts match the kernel's parameters exactly; device buffers passed to it stay alive until `synchronize` returns.
+    example: |
+      if constant card = gpu.opendevice(0)
+          constant code = must card.loadmodule(embedfile("kernels.ptx"))
+          unchecked "reset exists in kernels.ptx and takes no arguments"
+              must code.launch("reset", [1, 1, 1], [256, 1, 1], [])
+          must card.synchronize()
+  - name: synchronize
+    signature: export function synchronize(read device card) fails error
+    semantics: Waits until all launched work on the device has finished. Host only.
+    errors: "`launchfailed` when a kernel failed."
+    complexity: the remaining kernel time
+    allocation: none
+    safety: none
+    example: |
+      if constant card = gpu.opendevice(0)
+          must card.synchronize()

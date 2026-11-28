@@ -1,0 +1,203 @@
+name: io
+layer: hosted
+availability: hosted targets; on WASI, functions without a WASI equivalent report `unsupported`
+depends: [memory, collections, time]
+summary: The reader and writer interfaces, standard streams, buffering, copying and readiness polling.
+description: |
+  Streams, files and sockets implement `reader` and `writer`. All operations report failures as `io.error`. The poller waits for readiness of many handles at once with `epoll` on Linux and Android, `kqueue` on the BSDs and Apple systems, event ports on illumos and Solaris, and the system's socket notification interface on Windows; servers use it to handle many connections without one thread per connection ([Section 6.8](#concurrency){.xref}).
+types:
+  reader:
+    declaration: |
+      export interface reader of R
+          function unsignedinteger readinto(edit R source, editview of unsignedinteger8 buffer) fails error
+    semantics: A source of bytes. A result of zero means the end of the data.
+  writer:
+    declaration: |
+      export interface writer of W
+          function unsignedinteger write(edit W sink, view of unsignedinteger8 bytes) fails error
+          function flush(edit W sink) fails error
+              pass
+    semantics: A sink for bytes. `write` may accept fewer bytes than offered. `flush` has a default that does nothing, for sinks without buffers.
+  error:
+    declaration: |
+      export enumeration error
+          notfound
+          permissiondenied
+          alreadyexists
+          interrupted
+          wouldblock
+          brokenpipe
+          connectionrefused
+          connectionreset
+          timedout
+          unexpectedend
+          invalidinput
+          outofmemory
+          unsupported
+          other(integer32 code)
+    semantics: An input or output failure; `other` carries the operating system's error code.
+  stream:
+    declaration: export structure stream
+    semantics: A standard input, output or error stream of the process.
+  bufferedreader:
+    declaration: export structure bufferedreader of (R, A = memory.heapallocator) where R is reader, A is memory.allocator
+    semantics: A reader with a buffer, which reads lines and large blocks efficiently.
+  poller:
+    declaration: export structure poller
+    semantics: A set of handles to watch for readiness.
+  event:
+    declaration: |
+      export structure event
+          export unsignedinteger64 token
+          export boolean readable
+          export boolean writable
+    semantics: One readiness notification; `token` is the value given when the handle was added.
+  interest:
+    declaration: |
+      export enumeration interest
+          readable
+          writable
+          both
+    semantics: The readiness to watch for.
+functions:
+  - name: standardoutput
+    signature: export function stream standardoutput()
+    semantics: The standard output stream; `standardinput` and `standarderror` return the other two.
+    related: [standardinput, standarderror]
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: Writes through it are serialized with `print`.
+    example: |
+      variable output = io.standardoutput()
+      must output.writeall("direct\n".bytes)
+    output: |
+      direct
+  - name: readinto
+    signature: export function unsignedinteger readinto(edit stream source, editview of unsignedinteger8 buffer) fails error
+    semantics: Reads available bytes into `buffer` and returns how many; zero at the end of input.
+    errors: "`error` from the operating system."
+    complexity: linear in the bytes read
+    allocation: none
+    safety: none
+    example: |
+      variable input = io.standardinput()
+      variable buffer = array of (unsignedinteger8, 64) (0)
+      constant count = input.readinto(edit buffer) else 0
+      print("{count <= 64}")
+    output: |
+      true
+  - name: write
+    signature: export function unsignedinteger write(edit stream sink, view of unsignedinteger8 bytes) fails error
+    semantics: Writes some of the bytes and returns how many.
+    errors: "`error` from the operating system."
+    complexity: linear in the bytes written
+    allocation: none
+    safety: none
+    example: |
+      variable output = io.standardoutput()
+      constant written = must output.write("partial\n".bytes)
+      ignore(written)
+    output: |
+      partial
+  - name: flush
+    signature: export function flush(edit stream sink) fails error
+    semantics: Writes any buffered output of the stream to the system.
+    errors: "`error` from the operating system."
+    complexity: linear in the buffered bytes
+    allocation: none
+    safety: none
+    example: |
+      variable output = io.standardoutput()
+      ignore(must output.write("flushed\n".bytes))
+      must output.flush()
+    output: |
+      flushed
+  - name: writeall
+    signature: export function writeall(edit W sink, view of unsignedinteger8 bytes) fails error where W is writer
+    semantics: Writes every byte, retrying after short writes and interruptions.
+    errors: "`error` from the operating system."
+    complexity: linear
+    allocation: none
+    safety: none
+    example: |
+      variable output = io.standardoutput()
+      must output.writeall("complete\n".bytes)
+    output: |
+      complete
+  - name: create
+    signature: export function bufferedreader of (R, A) create(take R source, take A allocator, unsignedinteger capacity = 65536) fails A.failure where R is reader, A is memory.allocator
+    semantics: A buffered reader over `source`.
+    errors: "`A.failure` when the buffer cannot be allocated."
+    complexity: constant
+    allocation: one buffer of `capacity` bytes
+    safety: none
+    imports: [memory]
+    example: |
+      variable lines = io.bufferedreader(io.standardinput(), memory.heap)
+      while constant line = must lines.readline()
+          print(line)
+  - name: readline
+    signature: export function optional of string readline(edit bufferedreader of (R, A) source) from source fails error where R is reader, A is memory.allocator
+    semantics: The next line without its line ending, or `none` at the end of input. A line longer than the buffer is returned in pieces. Bytes that are not valid UTF-8 are reported as `invalidinput`.
+    errors: "`error` from the source, or `invalidinput`."
+    complexity: linear in the line length
+    allocation: none
+    safety: The line is a view of the buffer and is valid until the next call.
+    imports: [memory]
+    example: |
+      variable lines = io.bufferedreader(io.standardinput(), memory.heap)
+      variable count = 0
+      while constant line = must lines.readline()
+          count += 1
+      print("{count >= 0}")
+    output: |
+      true
+  - name: copy
+    signature: export function unsignedinteger64 copy(edit R source, edit W sink) fails error where R is reader, W is writer
+    semantics: Copies until the end of `source` and returns the number of bytes.
+    errors: "`error` from either side."
+    complexity: linear
+    allocation: none; uses a 16 KiB buffer on the stack
+    safety: none
+    example: |
+      variable input = io.standardinput()
+      variable output = io.standardoutput()
+      ignore(must io.copy(edit input, edit output))
+  - name: create
+    signature: export function poller create() fails error
+    semantics: An empty poller.
+    errors: "`error` when the system object cannot be created."
+    complexity: constant
+    allocation: an operating system object
+    safety: none
+    example: |
+      constant events = must io.poller()
+      ignore(events)
+  - name: watch
+    signature: export function watch(edit poller events, integer handle, unsignedinteger64 token, interest wanted) fails error
+    semantics: Adds an operating system handle, such as one from `network.handle`, to the set.
+    errors: "`error` when the handle is invalid or already watched."
+    complexity: constant
+    allocation: none
+    safety: The handle is an integer, not a loan; watching a closed handle reports an error rather than affecting memory.
+    imports: [network]
+    example: |
+      variable events = must io.poller()
+      variable listener = must network.listen(must network.parseaddress("127.0.0.1:0"))
+      must events.watch(listener.handle(), 1, io.interest.readable)
+  - name: wait
+    signature: export function unsignedinteger wait(edit poller events, editview of event ready, optional of time.duration timeout) fails error
+    semantics: Waits until at least one watched handle is ready or the timeout passes, fills `ready` with notifications, and returns how many.
+    errors: "`error` from the system; an interrupted wait returns zero."
+    complexity: linear in the number of notifications returned
+    allocation: none
+    safety: none
+    imports: [time]
+    example: |
+      variable events = must io.poller()
+      variable ready = array of (io.event, 16) (io.event(token = 0, readable = false, writable = false))
+      constant count = must events.wait(edit ready, time.milliseconds(1))
+      print("{count}")
+    output: |
+      0

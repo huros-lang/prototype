@@ -1,0 +1,63 @@
+# Feasibility {#feasibility .appendix}
+
+Every significant claim of this specification about the implementation, external tools, platforms and runners is listed here, marked **verified** or **assumed**. Verified means confirmed from the primary documentation of the tool or platform, from a published release or announcement, or by construction from the rules of this document, as of November 2026. Assumed means that the claim is expected to hold but was not confirmed; each assumption names its risk and the fallback. No benchmark results, performance numbers or test results are claimed anywhere in this document.
+
+## Compiler and language {#feasibility-compiler}
+
+| Claim | Status | Basis, risk and fallback |
+|---|---|---|
+| LLVM 23.1.0 was released on 25 August 2026 and provides code generators for x86, AArch64 (including arm64e, arm64_32 and Arm64EC), ARM, RISC-V, PowerPC, SystemZ, LoongArch, MIPS, SPARC, BPF, NVPTX and WebAssembly. | Verified | The LLVM release announcement and the list of targets in the LLVM source tree. |
+| LLVM can be used as a library through a stable interface intended for bindings from other languages. | Verified | LLVM's documentation of its stable library interface. |
+| LLVM IR does not perform the ABI classification of aggregates for platform calling conventions, so the frontend must. | Verified | LLVM's documentation; every frontend for these platforms implements it. |
+| Overflow intrinsics, atomic instructions with the five orderings of [Section 6.8](#concurrency){.xref}, volatile accesses, inline assembly with constraint strings, and the `noalias` and `readonly` parameter attributes exist with the semantics this document relies on. | Verified | The LLVM Language Reference. |
+| LLVM emits DWARF 5 and CodeView with PDB files, and LLD performs thin and full link-time optimization for ELF, COFF and WebAssembly. | Verified | LLVM and LLD documentation. |
+| On Apple targets, whole-program bitcode merging in the compiler replaces link-time optimization in the system linker. | Assumed | Reasoned from the linker embedding its own LLVM version. Risk: none to correctness; fallback is no link-time optimization on Apple targets. |
+| The Xcode SDKs may be used only on Apple hardware, so Apple targets are linked on macOS hosts. | Verified | The Xcode and Apple SDK licence terms. |
+| Linking against the GNU system library through stubs generated from its published symbol version lists. | Assumed | The technique needs only symbol names and versions; existing cross toolchains use it. Fallback: link against a sysroot extracted from distribution packages. |
+| Import libraries for Windows system libraries can be generated from export lists without Visual Studio. | Verified | LLVM's tools for generating import libraries from definition files. |
+| Result regions need only thread-local storage, or one global on single-threaded freestanding targets, and bump allocation; they are safe for interrupt and signal handlers that release what they allocate. | Verified | By construction; [Section 5.7](#result-regions){.xref}. |
+| Every flow analysis of [Section 7.4](#flow-analyses){.xref} terminates and runs in polynomial time. | Verified | They are monotone data-flow problems over finite lattices. |
+| Keeping the flow facts closed costs at most n squared operations per added fact and per join, for n tracked terms. | Verified | Standard results for difference-bound matrices: incremental closure after one constraint is quadratic, and the element-wise maximum of two closed matrices is closed. |
+| The loan, anchor and region rules guarantee the statements of [Section 5.1](#safety-guarantee){.xref}. | Assumed | A proof outline is given in [Section 5.8](#formal-rules){.xref}; the rules have not been mechanised for Huros. Machine-checked soundness proofs exist in the published literature for type systems of the same family. Risk: an unsound corner case. Fallback: a defect in a rule is fixed by strengthening the rule, which rejects more programs and never accepts unsafe ones. |
+| Destruction after conditional moves can always be placed without run-time flags. | Verified | By construction: the set of paths into each join point is known statically. |
+| Creating call loans after argument evaluation, and marking read-loan parameters `noalias` and `readonly` for types without interior mutability, are sound under the rules of [Chapter 5](#safety){.xref}. | Verified | By construction from rules R1 to R6. |
+| Checked Huros code compiles to code as fast as equivalent hand-written code, apart from the residual checks listed in [Section 5.10](#reconciliation){.xref}. | Assumed | This is the design target of goal G1; it is measured by the methodology of [Section 10.2](#benchmarks){.xref}. No result is claimed. |
+| A residual check costs one comparison and one predicted branch. | Verified for the instructions; assumed for the effect on speed | The effect depends on the workload, including lost vectorization in loops. |
+| Hosted targets can detect stack exhaustion with guard pages and stack probes. | Verified for x86-64 and AArch64; assumed for other architectures | LLVM's stack probe support. Fallback on other architectures: the entry comparison used on freestanding targets. |
+| Compile-time evaluation produces the same results on every host. | Verified | By construction: the evaluator implements the target's semantics. |
+| Outputs are reproducible across hosts. | Verified | LLVM produces deterministic output for identical input; the remaining sources of variation are removed as listed in [Section 7.12](#reproducible-builds){.xref}. |
+| The bootstrap through a stage 0 compiler and the comparison of stages 2 and 3. | Verified | An established technique for self-hosted compilers. |
+| Every code sample in this document conforms to the grammar of [Appendix A](#grammar){.xref}, and every library name a sample uses exists in [Chapter 9](#library){.xref}. | Verified | The document build parses every sample with the reference validator and checks every module member and function name it uses. Type correctness of the samples was checked by review, not by a compiler. |
+
+## Libraries and platform interfaces {#feasibility-libraries}
+
+| Claim | Status | Basis, risk and fallback |
+|---|---|---|
+| SipHash-1-3, xoshiro256**, SplitMix64, CRC-32 and FNV-1a behave as described, including the check values in the examples. | Verified | The published algorithm definitions. |
+| The operating system entropy interfaces named in the `random` module exist on their systems. | Verified | System documentation. |
+| `epoll`, `kqueue` and event ports provide readiness notification on their systems. | Verified | System documentation. |
+| Readiness notification for sockets on Windows. | Assumed | Through the system's socket notification interfaces; fallback is one thread per connection on Windows. |
+| Correctly rounded square root, fused multiply-add and rounding, and transcendental functions within one unit in the last place, implemented by the library itself. | Assumed | Achievable with published algorithms; the effort is significant. |
+| The Unicode tables can be generated from the Unicode Character Database and linked only when used. | Verified | The database is published in machine-readable form; linking only what is used follows from separate sections per table. |
+| GPU kernels compiled to PTX run on a Tesla T4 through the driver's compilation of PTX. | Verified | LLVM's NVPTX code generator supports the T4's architecture, compute capability 7.5. |
+
+## Runners and targets {#feasibility-ci}
+
+| Claim | Status | Basis, risk and fallback |
+|---|---|---|
+| Every runner label in the supplied matrix exists, with the images listed in [Section 11.3](#ci-runners){.xref}. | Verified | GitHub's runner images list, November 2026. |
+| How long `macos-26-intel` will remain available. | Assumed | It is listed, while earlier announcements described macOS 15 as the last Intel image. Fallback: `macos-15-intel`, which the matrix already uses. |
+| GPU larger runners with a Tesla T4 exist for organizations on the Team and Enterprise Cloud plans. | Verified | GitHub's documentation of larger runners. |
+| Hardware-accelerated Android virtualization is available on x86-64 Linux runners. | Verified | GitHub's announcements of 2023 and 2024. |
+| No virtualization support for the Android Emulator on Arm64 Linux runners. | Assumed | No documentation confirms it. If it becomes available, the Arm Android targets move from link only to emulation. |
+| WASI 0.3.0 was ratified on 11 June 2026 and Wasmtime 46 enables it by default. | Verified | The Bytecode Alliance announcement. |
+| 64-bit memories are part of WebAssembly 3.0. | Verified | The WebAssembly 3.0 announcement of September 2025. |
+| QEMU provides user-mode emulation for every Linux architecture in the matrix. | Verified; SPARC64 assumed reliable enough for tests | QEMU documentation. Fallback for SPARC64: link only. |
+| QEMU models Cortex-M0, M3, M4, M7, M33 and M55 machines and no Cortex-M23 machine. | Verified | QEMU documentation. |
+| musl supports every Linux architecture in the matrix except SPARC, and LoongArch since version 1.2.5. | Verified | musl's documentation and release notes. |
+| Third-party arm64e binaries run on macOS only with a boot argument that requires disabling System Integrity Protection. | Verified | The operating system vendor's developer forums and its kernel sources. |
+| The Android NDK supports riscv64, and the Android RISC-V ABI was still being finalized in 2026. | Assumed | Public statements by the Android team. Fallback: the target remains link only. |
+| Virtual machine actions exist for FreeBSD, NetBSD, OpenBSD, DragonFly BSD, OmniOS and Oracle Solaris on GitHub's Linux runners. | Verified | The published actions. |
+| LLVM supports the Cygwin target well enough to run tests. | Assumed | Driver support was added during 2025. Fallback: link only. |
+| Hosted Linux runners grant passwordless administrator access, which loading BPF programs and dropping caches need. | Verified | GitHub's runner documentation. |
+| 32-bit system libraries remain installable on Ubuntu 26.04. | Assumed | Fallback: the musl targets, which need no system libraries. |

@@ -1,0 +1,99 @@
+name: process
+layer: hosted
+availability: hosted targets; `spawn` and `currentdirectory` are unavailable on WASI and Emscripten, where they report `unsupported`
+depends: [io]
+summary: Arguments, environment, exit, the current directory and child processes.
+description: |
+  Arguments and environment variables are captured at start-up as UTF-8 text and have the static anchor; values that are not valid UTF-8 are replaced with U+FFFD so that every `string` stays valid.
+types:
+  child:
+    declaration: export structure child
+    semantics: A running or finished child process. Destroying a child that is still running does not stop it.
+functions:
+  - name: arguments
+    signature: export function view of string arguments()
+    semantics: The command-line arguments, starting with the program name.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      print("{process.arguments().length >= 1}")
+    output: |
+      true
+  - name: environment
+    signature: export function optional of string environment(string name)
+    semantics: The value of an environment variable as it was at start-up.
+    errors: none
+    complexity: linear in the number of variables
+    allocation: none
+    safety: none
+    example: |
+      print(process.environment("HUROS_UNSET_VARIABLE") else "unset")
+    output: |
+      unset
+  - name: exit
+    signature: export function never exit(integer32 status)
+    semantics: Flushes standard output and ends the process with `status`. Live values are not destroyed and deferred statements do not run.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: Checked; the operating system releases the process's resources.
+    example: |
+      print("bye")
+      process.exit(0)
+    output: |
+      bye
+  - name: currentdirectory
+    signature: export function string currentdirectory() fails io.error
+    semantics: The current working directory.
+    errors: "`io.error` values."
+    complexity: one system call
+    allocation: the result region
+    safety: none
+    imports: [io]
+    example: |
+      constant directory = must process.currentdirectory()
+      print("{directory.length > 0}")
+    output: |
+      true
+  - name: spawn
+    signature: export function child spawn(string program, view of string arguments) fails io.error
+    semantics: Starts a program with arguments; the child inherits the standard streams. The program is looked up in the directories of `PATH` when it contains no separator.
+    errors: "`notfound`, `permissiondenied` and other `io.error` values."
+    complexity: the system's process creation time
+    allocation: an operating system process
+    safety: Arguments are passed as a list and never through a shell, so no argument is interpreted as a command.
+    imports: [io]
+    example: |
+      if target.os != windows
+          variable lister = must process.spawn("ls", ["-a"])
+          constant status = must lister.wait()
+          ignore(status)
+  - name: wait
+    signature: export function integer32 wait(edit child running) fails io.error
+    semantics: Waits for the child to finish and returns its exit status; `kill` asks it to stop.
+    related:
+      - name: kill
+        signature: export function kill(edit child running) fails io.error
+    errors: "`io.error` values."
+    complexity: the child's remaining run time
+    allocation: none
+    safety: none
+    imports: [io]
+    example: |
+      if target.os != windows
+          variable sleeper = must process.spawn("sleep", ["5"])
+          must sleeper.kill()
+          ignore(sleeper.wait())
+  - name: identifier
+    signature: export function unsignedinteger32 identifier()
+    semantics: The process identifier.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      print("{process.identifier() > 0}")
+    output: |
+      true

@@ -1,0 +1,272 @@
+name: memory
+layer: freestanding
+availability: every target; `heap`, `fallibleheap` and `pagesource` need a hosted target
+depends: []
+summary: The allocator interface, the system heap, arenas, owned boxes, shared ownership, cells and byte operations.
+description: |
+  Allocation in Huros always goes through an allocator value that the program names ([Section 6.11](#allocators){.xref}). This module defines the interface and the standard allocators. Implementing an allocator requires unchecked code, because it hands out raw memory; using one does not.
+types:
+  allocator:
+    declaration: |
+      export interface allocator of A
+          type failure
+          function pointer of unsignedinteger8 allocate(A source, layout request) fails failure
+          unchecked function release(A source, pointer of unsignedinteger8 address, layout request)
+          unchecked function pointer of unsignedinteger8 resize(A source, pointer of unsignedinteger8 address, layout old, layout new) fails failure
+    semantics: An allocator hands out blocks described by a `layout` and takes them back. `release` and `resize` are unchecked because the caller must pass a block obtained from the same allocator with the same layout. Containers call these functions; programs normally do not.
+  layout:
+    declaration: |
+      export structure layout
+          export unsignedinteger size
+          export unsignedinteger alignment
+    semantics: The size and alignment of a block; the alignment is a power of two.
+  outofmemory:
+    declaration: export structure outofmemory
+    semantics: The failure type of allocators that report exhaustion.
+  heapallocator:
+    declaration: export structure heapallocator
+    semantics: The operating system heap, with failure type `never`. Exhaustion traps with `T0012`. It has no fields, so containers that use it store nothing for it. Hosted targets only.
+  fallibleheapallocator:
+    declaration: export structure fallibleheapallocator
+    semantics: The operating system heap with failure type `outofmemory`. Hosted targets only.
+  arena:
+    declaration: export structure arena
+    semantics: A bump allocator over caller-provided storage, with failure type `outofmemory`. Containers use it through a read loan, `read memory.arena`, so they cannot outlive it, and `reset` cannot be called while any container uses it.
+  box:
+    declaration: export structure box of (T, A = heapallocator) where A is allocator
+    semantics: Sole ownership of one value stored through an allocator; the value is destroyed and its memory released when the box is destroyed. `optional of box of T` has the size of an address.
+  shared:
+    declaration: export structure shared of (T, A = heapallocator) where A is allocator
+    semantics: Shared ownership with a reference count, for one thread; neither sendable nor shareable. The value is destroyed when the last owner is destroyed. Cycles of `shared` values are never destroyed, which leaks but is not unsafe.
+  atomicshared:
+    declaration: export structure atomicshared of (T, A = heapallocator) where A is allocator
+    semantics: As `shared`, with an atomic count; sendable and shareable when T is shareable.
+  cell:
+    declaration: export structure cell of T
+    semantics: A value that can be replaced through a read loan, for one thread; sendable when T is, never shareable. Reading copies the value, so no loan of the contents exists to be invalidated.
+  uninitialized:
+    declaration: export structure uninitialized of T
+    semantics: Storage for a T that is filled later; reading it is unchecked.
+constants:
+  - name: heap
+    declaration: export constant heapallocator heap = heapallocator()
+    semantics: The value used to construct containers that use the operating system heap.
+  - name: fallibleheap
+    declaration: export constant fallibleheapallocator fallibleheap = fallibleheapallocator()
+    semantics: The operating system heap, reporting exhaustion as `outofmemory`.
+functions:
+  - name: create
+    signature: export function arena create(take editview of unsignedinteger8 storage) from storage
+    semantics: An arena that hands out blocks from `storage`. Called through a type call such as `memory.arena(edit buffer)`.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: The arena holds the editview, so the storage cannot be used otherwise while the arena lives.
+    example: |
+      variable storage = array of (unsignedinteger8, 256) (0)
+      constant space = memory.arena(edit storage)
+      print("{space.remaining()}")
+    output: |
+      256
+  - name: remaining
+    signature: export function unsignedinteger remaining(read arena space)
+    semantics: The number of bytes still available, before alignment padding.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      variable storage = array of (unsignedinteger8, 64) (0)
+      constant space = memory.arena(edit storage)
+      print("{space.remaining()}")
+    output: |
+      64
+  - name: reset
+    signature: export function reset(edit arena space)
+    semantics: Makes all of the storage available again. Because it needs an edit loan, it is rejected while any container holds a read loan of the arena, so no block can be used after it is reset.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: enforced by the loan rules
+    example: |
+      variable storage = array of (unsignedinteger8, 64) (0)
+      variable space = memory.arena(edit storage)
+      space.reset()
+      print("{space.remaining()}")
+    output: |
+      64
+  - name: create
+    signature: export function box of (T, A) create(take A allocator, take T value) fails A.failure where T is type, A is allocator
+    semantics: Moves `value` into a new block from `allocator`.
+    errors: "`A.failure` when the allocation fails."
+    complexity: constant plus the cost of moving the value
+    allocation: one block of `T.size` bytes
+    safety: none
+    example: |
+      constant boxed = memory.box of integer (memory.heap, 41)
+      print("{boxed.contents() + 1}")
+    output: |
+      42
+  - name: contents
+    signature: export function read T contents(read box of (T, A) owner) from owner where T is type, A is allocator
+    semantics: A read loan of the boxed value; `editcontents` gives an edit loan through an edit loan of the box.
+    related:
+      - name: editcontents
+        signature: export function edit T editcontents(edit box of (T, A) owner) from owner where T is type, A is allocator
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: The loan holds the box.
+    example: |
+      constant boxed = memory.box of string (memory.heap, "inside")
+      print(boxed.contents())
+    output: |
+      inside
+  - name: create
+    signature: export function shared of (T, A) create(take A allocator, take T value) fails A.failure where T is type, A is allocator
+    semantics: Moves `value` into a new block with a reference count of one.
+    errors: "`A.failure` when the allocation fails."
+    complexity: constant
+    allocation: one block holding the count and the value
+    safety: none
+    example: |
+      constant first = memory.shared of integer (memory.heap, 7)
+      constant second = first.share()
+      print("{second.ownercount()}")
+    output: |
+      2
+  - name: share
+    signature: export function shared of (T, A) share(read shared of (T, A) owner) where T is type, A is allocator
+    semantics: A new owner of the same value; increments the count.
+    errors: A count that would overflow traps with `T0002`.
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      constant first = memory.shared of string (memory.heap, "tree")
+      constant second = first.share()
+      print(second.contents())
+    output: |
+      tree
+  - name: contents
+    signature: export function read T contents(read shared of (T, A) owner) from owner where T is type, A is allocator
+    semantics: A read loan of the shared value. Shared values are never edited in place; use a `cell` inside them for mutable state.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: The loan holds this owner, which keeps the value alive.
+    example: |
+      constant owner = memory.shared of string (memory.heap, "leaf")
+      print(owner.contents())
+    output: |
+      leaf
+  - name: ownercount
+    signature: export function unsignedinteger ownercount(read shared of (T, A) owner) where T is type, A is allocator
+    semantics: The number of owners of the value.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      constant owner = memory.shared of integer (memory.heap, 3)
+      print("{owner.ownercount()}")
+    output: |
+      1
+  - name: create
+    signature: export function cell of T create(take T value) where T is type
+    semantics: A cell holding `value`.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      constant counter = memory.cell of integer (0)
+      counter.store(counter.load() + 1)
+      print("{counter.load()}")
+    output: |
+      1
+  - name: load
+    signature: export function T load(read cell of T place) where T is copyable
+    semantics: A copy of the current value.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      constant counter = memory.cell of integer (5)
+      print("{counter.load()}")
+    output: |
+      5
+  - name: store
+    signature: export function store(read cell of T place, take T value) where T is type
+    semantics: Replaces the value through a read loan; the old value is destroyed.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: Possible because no loan of a cell's contents can exist.
+    example: |
+      constant flag = memory.cell of boolean (false)
+      flag.store(true)
+      print("{flag.load()}")
+    output: |
+      true
+  - name: forget
+    signature: export function forget(take T value) where T is type
+    semantics: Ends a value without running its cleanup function or destroying its fields.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: Checked; it may leak resources but cannot make memory unsafe.
+    example: |
+      constant boxed = memory.box of integer (memory.heap, 1)
+      memory.forget(move boxed)
+      print("forgotten")
+    output: |
+      forgotten
+  - name: reinterpret
+    signature: export function T reinterpret(take S value) where T is type, S is type
+    semantics: The bits of `value` as a T of the same size, written `memory.reinterpret of T (value)`. Checked when every bit pattern of S is a valid T, such as from `float32` to `unsignedinteger32`; unchecked otherwise. Different sizes are error `H0301`.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: Unchecked when S has bit patterns that are not valid T values.
+    example: |
+      constant bits = memory.reinterpret of unsignedinteger32 (1.0)
+      print("{bits as hex}")
+    output: |
+      3f800000
+  - name: copybytes
+    signature: export function copybytes(editview of unsignedinteger8 destination, view of unsignedinteger8 source)
+    semantics: Copies `source` into `destination`, which must have the same length. The loan rules guarantee that they do not overlap.
+    errors: Different lengths trap with `T0001`.
+    complexity: linear
+    allocation: none
+    safety: none
+    example: |
+      variable target = array of (unsignedinteger8, 3) (0)
+      memory.copybytes(edit target, [1, 2, 3])
+      print("{target[2]}")
+    output: |
+      3
+  - name: comparebytes
+    signature: export function order comparebytes(view of unsignedinteger8 first, view of unsignedinteger8 second)
+    semantics: Lexicographic comparison of two byte sequences.
+    errors: none
+    complexity: linear in the shorter length
+    allocation: none
+    safety: none
+    example: |
+      print("{memory.comparebytes([1, 2], [1, 3]) is less}")
+    output: |
+      true
+  - name: alignup
+    signature: export function unsignedinteger alignup(unsignedinteger value, unsignedinteger alignment)
+    semantics: The smallest multiple of `alignment` not less than `value`; `alignment` must be a power of two.
+    errors: "`T0007` when `alignment` is not a power of two; `T0002` on overflow."
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      print("{memory.alignup(13, 8)}")
+    output: |
+      16
