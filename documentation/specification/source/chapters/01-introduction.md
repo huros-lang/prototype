@@ -61,6 +61,54 @@ The table lists each conflict between goals that shaped a decision. The winning 
 | Cyclic and shared data structures | G2 against G6 | Ownership is a tree; cycles use pool handles and shared ownership is an explicit library type. | `collections.pool` handles are indices with an optional generation check, and `memory.shared` provides reference counting where the program asks for it ([Section 6.11](#allocators){.xref}). |
 | Indentation and line structure | G3 against G6 | Blocks use exactly four spaces and there is no single-line block form. | Expressions continue across lines inside brackets or after an operator ([Section 2.2](#lines){.xref}). |
 
+## Decision traceability {#decision-trace}
+
+Every design decision in this specification serves at least one goal. The table lists the decisions that shape the language and its tools, the goals each one serves, and where it is specified. A decision that served no goal was removed.
+
+| Decision | Goals | Section |
+|---|---|---|
+| Blocks delimited by exactly four spaces of indentation; tabs rejected in indentation | G3 | [2.2](#lines){.xref} |
+| Words for all syntax except operators, brackets and separators | G3 | [2.10](#operator-tokens){.xref} |
+| ASCII identifiers, case-sensitive, reserved words by exact spelling | G3 | [2.5](#identifiers){.xref} |
+| One keyword, `comment`, for all three comment forms; a trailing comment must have text | G3 | [2.3](#comments){.xref} |
+| Documentation with fixed fields whose examples are compiled and run | G3, G2 | [2.4](#documentation){.xref} |
+| A fixed list of pragmas, none of which changes the meaning of a checked program | G4, G2 | [3.7](#pragmas){.xref} |
+| No mixing of arithmetic and bitwise operators or of `and` and `or`, and no chained comparisons, without parentheses | G3 | [3.5](#precedence){.xref} |
+| Result type before the function name, inferred only for functions that are not exported | G3, G6 | [4.17](#inference){.xref} |
+| Exact-width integers of every width from 1 to 128 bits | G4 | [4.2](#primitive-types){.xref} |
+| `integer` and `unsignedinteger` as wide as an address | G1 | [4.3](#convenience-types){.xref} |
+| No implicit numeric conversions; conversions named by what they do to values that do not fit | G2, G3 | [4.18](#conversions){.xref} |
+| Overflow stops the program unless proved impossible; `wrapping`, `saturating` and `checked` request other behaviour | G2, G1 | [4.19](#arithmetic){.xref} |
+| A fully specified default layout, plus `system`, `packed`, `bits` and `overlay` layouts | G4, G1 | [4.20](#layout){.xref} |
+| Guaranteed address-sized optionals for pointer-like types | G4, G1 | [4.20](#layout){.xref} |
+| Access modes `read`, `edit` and `take`, with `edit` and `move` written at call sites | G2, G3, G5 | [5.5](#loans){.xref} |
+| Anchors and the `from` clause instead of lifetime parameters; one anchor per structure value | G2, G3, G5 | [5.6](#anchors){.xref} |
+| Result regions for values of run-time size returned from functions | G1, G6, G5 | [5.7](#result-regions){.xref} |
+| Flow facts with fixed rules, the residual check report and `pragma checks forbid` | G1, G2, G5 | [5.10](#reconciliation){.xref} |
+| Static placement of destruction after conditional moves | G1 | [5.4](#ownership){.xref} |
+| `unchecked` blocks with stated reasons, the audit report and per-dependency policy | G2, G4 | [5.11](#unchecked){.xref} |
+| Errors as values with `try`, `must` and `else`; no unwinding | G1, G3 | [6.3](#errors){.xref} |
+| Traps end the program at the failing operation | G2, G1 | [6.13](#traps){.xref} |
+| Closures checked by the ordinary loan rules and never allocated implicitly | G2, G1, G3 | [6.5](#closures){.xref} |
+| Generics specialised per use and checked once against their bounds, with coherent structural conformance | G1, G3, G6 | [6.6](#generic-semantics){.xref} |
+| Overloading only on the first parameter's type, and constructors named `create` | G3 | [6.6](#generic-semantics){.xref} |
+| Deterministic compile-time evaluation and configuration conditions | G4, G6 | [6.7](#compile-time){.xref} |
+| Derived `sendable` and `shareable` properties, and structured parallelism as library functions | G2, G6 | [6.8](#concurrency){.xref} |
+| No coroutines; event-driven code through `io.poller` | G1, G6 | [6.8](#concurrency){.xref} |
+| No module initializers; every module-level value is computed at compile time | G1, G3 | [6.9](#modules){.xref} |
+| Foreign declarations with the system calling convention and foreign-compatible types only | G4, G2 | [6.10](#ffi){.xref} |
+| Every allocation through an allocator value whose type decides what exhaustion does | G1, G4 | [6.11](#allocators){.xref} |
+| Freestanding entry points, trap handlers, device registers, inline assembly and checked feature tests | G4, G2, G6 | [6.12](#hardware){.xref} |
+| LLVM as the code generator, pinned per release | G1, G4, G6 | [7.5](#backend){.xref} |
+| Interface files, so importers recompile only when an interface changes | G3, G6 | [7.10](#interface-files){.xref} |
+| Reproducible builds and a two-stage bootstrap comparison | G2, G4 | [7.12](#reproducible-builds){.xref} |
+| One executable with a small command set, `compile` and the default `compiled` folder | G3 | [8.1](#commands){.xref} |
+| Dependencies from any git repository, highest-of-minimums selection, content hashes, and no code run at fetch or build time | G6, G2 | [8.10](#dependencies){.xref} |
+| Library layers: core, freestanding and hosted | G4, G6 | [9.1](#library-layers){.xref} |
+| Library functions that build text or arrays without an allocator argument return them in the result region; the heap is used only through an allocator argument | G1 | [9.5](#library-conventions){.xref} |
+| Containers take their allocator type as a parameter that defaults to the heap | G1, G3 | [6.11](#allocators){.xref} |
+| Diagnostics that show the conflicting spans with a reason and a suggested fix | G3 | [8.12](#diagnostic-catalogue){.xref} |
+
 ## A first program {#first-program}
 
 The following program is the seed sample that fixes the declaration order of Huros. A function declaration names its result type before its name, and a missing result type is inferred.
