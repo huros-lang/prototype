@@ -4,7 +4,7 @@ availability: every target; the default allocator `memory.heap` needs a hosted t
 depends: [memory, hashing]
 summary: Growable lists, hash maps and sets, double-ended queues, priority queues, fixed-capacity lists and handle pools.
 description: |
-  Every collection that grows takes its allocator type as a parameter whose default is `memory.heapallocator`, and is constructed with an allocator value. Growth operations declare `fails A.failure`, which is `fails never` for the heap, so they need no error handling there ([Section 6.11](#allocators){.xref}). Collections provide `elements` and `editelements`, so they can be indexed, sliced and passed where views are expected. Iterating over a collection holds a read loan of it for the duration of the loop.
+  Every collection that grows takes its allocator type as a parameter whose default is `memory.heapallocator`, and is constructed with an allocator value. Growth operations declare `fails A.failure`, which is `fails never` for the heap, so they need no error handling there ([Section 6.11](#allocators){.xref}). `list` and `fixedlist` provide `elements` and `editelements`, so they can be indexed, sliced and passed where views are expected. Iterating over a collection holds a read loan of it for the duration of the loop, through the iteration functions listed with each type.
 types:
   list:
     declaration: export structure list of (T, A = memory.heapallocator) where A is memory.allocator
@@ -23,7 +23,10 @@ types:
     semantics: A binary heap; `pop` returns the greatest element.
   fixedlist:
     declaration: export structure fixedlist of (T, unsignedinteger capacity)
-    semantics: A list with inline storage for at most `capacity` elements and no allocator, for freestanding code.
+    semantics: A list with inline storage for at most `capacity` elements and no allocator, for freestanding code. Its elements are contiguous, so `elements` and `editelements` give them as a view and an editview, and it can be indexed like a list.
+  drain:
+    declaration: export structure drain of (T, A = memory.heapallocator) where A is memory.allocator
+    semantics: The elements of a consumed list that have not been taken yet, with the list's buffer. Destroying it destroys the remaining elements and releases the buffer.
   pool:
     declaration: export structure pool of (T, A = memory.heapallocator) where A is memory.allocator
     semantics: Storage for values addressed by handles. A removed slot is reused, and its generation number is increased so that old handles no longer find it.
@@ -639,3 +642,170 @@ functions:
       print("{nodes.length()}")
     output: |
       0
+  - name: begin
+    signature: export function unsignedinteger begin(read list of (T, A) items) where T is type, A is memory.allocator
+    semantics: "The iteration functions of `list`, which a `for` loop calls ([Section 9.4](#standard-interfaces){.xref}). They make a list `iterable` with items `read T`, `editable` with items `edit T`, and `consumable` with items `T`. `begin` and `beginedit` give the position of the first element; `next` and `nextedit` return the element at the position and advance it, or `none` at the end; `consume` turns the list into a `drain`, from which `nextowned` moves the elements out in order."
+    related:
+      - name: next
+        signature: export function optional of read T next(read list of (T, A) items, edit unsignedinteger position) from items where T is type, A is memory.allocator
+      - name: beginedit
+        signature: export function unsignedinteger beginedit(edit list of (T, A) items) where T is type, A is memory.allocator
+      - name: nextedit
+        signature: export function optional of edit T nextedit(edit list of (T, A) items, edit unsignedinteger position) from items where T is type, A is memory.allocator
+      - name: consume
+        signature: export function drain of (T, A) consume(take list of (T, A) items) from items where T is type, A is memory.allocator
+      - name: nextowned
+        signature: export function optional of T nextowned(edit drain of (T, A) rest) where T is type, A is memory.allocator
+    errors: none
+    complexity: constant per call
+    allocation: none; a drain keeps the list's buffer and releases it when it is destroyed
+    safety: The items of `next` and `nextedit` hold loans of the list, so the list cannot be changed in other ways while an item is in use.
+    imports: [memory]
+    example: |
+      variable numbers = collections.list of integer (memory.heap)
+      numbers.append(1)
+      numbers.append(2)
+      variable position = numbers.begin()
+      while constant item = numbers.next(edit position)
+          print("{item}")
+      variable place = numbers.beginedit()
+      while constant item = numbers.nextedit(edit place)
+          item *= 10
+      variable rest = collections.consume(move numbers)
+      while constant item = rest.nextowned()
+          print("{item}")
+    output: |
+      1
+      2
+      10
+      20
+  - name: begin
+    signature: export function unsignedinteger begin(read map of (K, V, A) table) where K is hashing.hashable, V is type, A is memory.allocator
+    semantics: "The iteration functions of `map`, which make it `iterable` with items `tuple of (read K, read V)` and `editable` with items `tuple of (read K, edit V)`, in the map's iteration order. They work as those of `list`."
+    related:
+      - name: next
+        signature: export function optional of tuple of (read K, read V) next(read map of (K, V, A) table, edit unsignedinteger position) from table where K is hashing.hashable, V is type, A is memory.allocator
+      - name: beginedit
+        signature: export function unsignedinteger beginedit(edit map of (K, V, A) table) where K is hashing.hashable, V is type, A is memory.allocator
+      - name: nextedit
+        signature: export function optional of tuple of (read K, edit V) nextedit(edit map of (K, V, A) table, edit unsignedinteger position) from table where K is hashing.hashable, V is type, A is memory.allocator
+    errors: none
+    complexity: amortized constant per call; a whole iteration is linear in the capacity
+    allocation: none
+    safety: The items hold loans of the map.
+    imports: [memory]
+    example: |
+      variable stock = collections.map of (string, integer) (memory.heap)
+      ignore(stock.insert("pens", 3))
+      variable position = stock.begin()
+      while constant (name, count) = stock.next(edit position)
+          print("{name} {count}")
+      variable place = stock.beginedit()
+      while constant (name, count) = stock.nextedit(edit place)
+          count += 1
+      print("{must stock.find("pens")}")
+    output: |
+      pens 3
+      4
+  - name: begin
+    signature: export function unsignedinteger begin(read set of (T, A) members) where T is hashing.hashable, A is memory.allocator
+    semantics: "The iteration functions of `set`, which make it `iterable` with items `read T`, in the set's iteration order. `length` gives the number of members."
+    related:
+      - name: next
+        signature: export function optional of read T next(read set of (T, A) members, edit unsignedinteger position) from members where T is hashing.hashable, A is memory.allocator
+      - name: length
+        signature: export function unsignedinteger length(read set of (T, A) members) where T is hashing.hashable, A is memory.allocator
+    errors: none
+    complexity: amortized constant per call; `length` is constant
+    allocation: none
+    safety: The items hold loans of the set.
+    imports: [memory]
+    example: |
+      variable seen = collections.set of integer (memory.heap)
+      ignore(seen.insert(4))
+      variable position = seen.begin()
+      while constant member = seen.next(edit position)
+          print("{member} of {seen.length()}")
+    output: |
+      4 of 1
+  - name: begin
+    signature: export function unsignedinteger begin(read deque of (T, A) queue) where T is type, A is memory.allocator
+    semantics: "The iteration functions of `deque`, which make it `iterable` with items `read T` and `editable` with items `edit T`, from the front to the back. They work as those of `list`."
+    related:
+      - name: next
+        signature: export function optional of read T next(read deque of (T, A) queue, edit unsignedinteger position) from queue where T is type, A is memory.allocator
+      - name: beginedit
+        signature: export function unsignedinteger beginedit(edit deque of (T, A) queue) where T is type, A is memory.allocator
+      - name: nextedit
+        signature: export function optional of edit T nextedit(edit deque of (T, A) queue, edit unsignedinteger position) from queue where T is type, A is memory.allocator
+    errors: none
+    complexity: constant per call
+    allocation: none
+    safety: The items hold loans of the deque.
+    imports: [memory]
+    example: |
+      variable waiting = collections.deque of integer (memory.heap)
+      waiting.pushback(5)
+      waiting.pushfront(4)
+      variable place = waiting.beginedit()
+      while constant item = waiting.nextedit(edit place)
+          item += 1
+      variable position = waiting.begin()
+      while constant item = waiting.next(edit position)
+          print("{item}")
+    output: |
+      5
+      6
+  - name: elements
+    signature: export function view of T elements(read fixedlist of (T, capacity) items) from items where T is type, capacity is unsignedinteger
+    semantics: "The elements as a view; `editelements` gives them as an editview. With these functions a fixed list is indexed like a list. `begin`, `next`, `beginedit` and `nextedit` make it `iterable` and `editable`, as for `list`."
+    related:
+      - name: editelements
+        signature: export function editview of T editelements(edit fixedlist of (T, capacity) items) from items where T is type, capacity is unsignedinteger
+      - name: begin
+        signature: export function unsignedinteger begin(read fixedlist of (T, capacity) items) where T is type, capacity is unsignedinteger
+      - name: next
+        signature: export function optional of read T next(read fixedlist of (T, capacity) items, edit unsignedinteger position) from items where T is type, capacity is unsignedinteger
+      - name: beginedit
+        signature: export function unsignedinteger beginedit(edit fixedlist of (T, capacity) items) where T is type, capacity is unsignedinteger
+      - name: nextedit
+        signature: export function optional of edit T nextedit(edit fixedlist of (T, capacity) items, edit unsignedinteger position) from items where T is type, capacity is unsignedinteger
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: The views and items hold loans of the fixed list.
+    example: |
+      variable readings = collections.fixedlist of (integer, 4) ()
+      must readings.append(7)
+      must readings.append(9)
+      readings.editelements()[0] = 8
+      print("{readings.elements()[0]} {readings[1]}")
+      variable place = readings.beginedit()
+      while constant item = readings.nextedit(edit place)
+          item *= 2
+      variable position = readings.begin()
+      while constant item = readings.next(edit position)
+          print("{item}")
+    output: |
+      8 9
+      16
+      18
+  - name: begin
+    signature: export function unsignedinteger begin(read pool of (T, A) storage) where T is type, A is memory.allocator
+    semantics: "The iteration functions of `pool`, which make it `iterable` with items `tuple of (handle of T, read T)`, one for each value in the pool, in slot order."
+    related:
+      - name: next
+        signature: export function optional of tuple of (handle of T, read T) next(read pool of (T, A) storage, edit unsignedinteger position) from storage where T is type, A is memory.allocator
+    errors: none
+    complexity: amortized constant per call; a whole iteration is linear in the number of slots
+    allocation: none
+    safety: The items hold loans of the pool.
+    imports: [memory]
+    example: |
+      variable nodes = collections.pool of string (memory.heap)
+      ignore(nodes.add("root"))
+      variable position = nodes.begin()
+      while constant (key, name) = nodes.next(edit position)
+          print("{name} {must nodes.get(key) == name}")
+    output: |
+      root true

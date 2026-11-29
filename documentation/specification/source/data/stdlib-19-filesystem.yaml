@@ -34,13 +34,13 @@ types:
     semantics: The kind of a directory entry.
   directorylisting:
     declaration: export structure directorylisting
-    semantics: An iterable over the entries of a directory, in the order the system returns them; each item is a `directoryentry` whose name is valid for one iteration.
+    semantics: The entries of a directory, in the order the system returns them. It is `consumable`, not `iterable`, because reading an entry advances the operating system's position; `consume` and `nextowned` yield one `outcome of (directoryentry, io.error)` per entry, and a `for` loop over a listing consumes it.
   directoryentry:
     declaration: |
       export structure directoryentry
           export string name
           export entrykind kind
-    semantics: One entry of a directory listing.
+    semantics: One entry of a directory listing. Its name is fresh text in the result region of the statement that read the entry, which in a `for` loop is the loop body.
 functions:
   - name: open
     signature: export function file open(string path, openmode mode) fails io.error
@@ -144,9 +144,10 @@ functions:
     safety: none
     imports: [io]
     example: |
-      for entry in must filesystem.listdirectory(".")
-          if entry.kind is directory
-              print(entry.name)
+      for result in must filesystem.listdirectory(".")
+          if constant entry = result
+              if entry.kind is directory
+                  print(entry.name)
   - name: createdirectory
     signature: export function createdirectory(string path) fails io.error
     semantics: Creates a directory; its parent must exist.
@@ -231,3 +232,24 @@ functions:
       main.huros
       source
       huros
+  - name: consume
+    signature: export function directorylisting consume(take directorylisting listing)
+    semantics: "The iteration functions of `directorylisting`, which make it `consumable` with items `outcome of (directoryentry, io.error)`: `consume` returns the listing itself as the remainder, and `nextowned` reads the next entry, or returns `none` after the last one."
+    related:
+      - name: nextowned
+        signature: export function optional of outcome of (directoryentry, io.error) nextowned(edit directorylisting rest)
+    errors: "An entry that cannot be read is an item with `failure`, such as `invalidinput` for an undecodable name."
+    complexity: one system call per batch of entries
+    allocation: the entry name in the result region
+    safety: none
+    imports: [io]
+    example: |
+      variable listing = must filesystem.listdirectory(".")
+      variable rest = filesystem.consume(move listing)
+      variable count = 0
+      while constant result = rest.nextowned()
+          count += 1
+      print("{count >= 0}")
+    output: |
+      true
+

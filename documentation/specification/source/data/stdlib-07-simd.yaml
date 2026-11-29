@@ -8,7 +8,7 @@ description: |
 types:
   vectorelement:
     declaration: export interface vectorelement of T
-    semantics: Satisfied by the lane types of `vector`.
+    semantics: A closed interface ([Section 9.4](#standard-interfaces){.xref}), satisfied exactly by the lane types of `vector`, which are the integers of 8, 16, 32 and 64 bits, `float16`, `float32`, `float64` and `boolean`.
 functions:
   - name: splat
     signature: export function vector of (T, N) splat(T value) where T is vectorelement, N is unsignedinteger

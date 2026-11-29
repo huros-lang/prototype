@@ -200,11 +200,11 @@ class RejectedPrograms(unittest.TestCase):
     def test_negation_of_complement(self):
         self.assertRejected("constant x = -~a\n", "H0104", statements=True)
 
-    def test_width_with_leading_zero(self):
-        self.assertRejected("constant int08 x = 1\n", "H0012", statements=True)
+    def test_width_with_leading_zero_is_a_name(self):
+        parse_statements("constant int08 = 1\n")
 
-    def test_width_out_of_range(self):
-        self.assertRejected("constant int1 x = 1\n", "H0012", statements=True)
+    def test_width_out_of_range_is_a_name(self):
+        parse_statements("constant uint256 = 1\nconstant int1 = 2\n")
 
     def test_float_pattern(self):
         self.assertRejected("match x\n    case 1.5\n        pass\n    else\n        pass\n", "H0101", statements=True)

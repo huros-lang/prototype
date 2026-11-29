@@ -23,7 +23,7 @@ types:
     semantics: The byte offset of the first byte that is not part of valid UTF-8.
   splitter:
     declaration: export structure splitter
-    semantics: An iterable over the parts of a string between separators; its items are `string` views of the original text.
+    semantics: An iterable over the parts of a string between separators, through `begin` and `next`; its items are `string` views of the original text.
 functions:
   - name: create
     signature: export function text of A create(take A allocator) from allocator where A is memory.allocator
@@ -310,3 +310,22 @@ functions:
           print(must strings.fromzeroterminated(bytes.start))
     output: |
       abc
+  - name: begin
+    signature: export function unsignedinteger begin(read splitter parts)
+    semantics: "The iteration functions of `splitter`, which make it `iterable` with items `string`: `begin` gives the position of the first part, and `next` returns the part at the position and advances it, or `none` after the last part."
+    related:
+      - name: next
+        signature: export function optional of string next(read splitter parts, edit unsignedinteger position) from parts
+    errors: none
+    complexity: linear in the length of the part returned
+    allocation: none
+    safety: The parts are views of the text that was split.
+    example: |
+      constant parts = strings.split("x=1", "=")
+      variable position = parts.begin()
+      while constant part = parts.next(edit position)
+          print("[{part}]")
+    output: |
+      [x]
+      [1]
+

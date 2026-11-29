@@ -18,23 +18,25 @@ The **prelude** declares the composite type constructors (`view`, `editview`, `a
 
 <!-- generate: builtins-table -->
 
-**Operations on sequences.** Arrays, views, editviews and strings have the following prelude members, called with member syntax.
+**Operations on sequences.** Arrays, views, editviews and strings have the following prelude members, called with member syntax. An array place is coerced to a view, and an editable array place to an editview, where the signature expects one ([Section 4.18](#conversions){.xref}). None of them allocates, and all of them can be evaluated at compile time except `start` and `address`, whose values are addresses.
 
-| Member | Applies to | Result and behaviour |
-|---|---|---|
-| `s.length` | arrays, views, editviews, strings | number of elements or bytes; a property, written without parentheses |
-| `s.start` | views, editviews, strings | the address of the first element as a `pointer`; never zero, even for an empty view |
-| `s.bytes` | strings | the text as `view of unsignedinteger8` |
-| `s.first()`, `s.last()` | arrays, views, editviews | `optional of read T` of the first or last element |
-| `s.splitat(i)` | arrays, views | `tuple of (view of T, view of T)` before and from index i; i greater than the length traps with `T0001` |
-| `s.editsplitat(i)` | editviews, editable arrays | the same as two disjoint editviews, which may be edited independently and in parallel |
-| `s.swapelements(i, j)` | editviews, editable arrays | exchanges two elements; correct when i equals j |
-| `s.fill(value)` | editviews, editable arrays | sets every element to a copy of value |
-| `s.copyfrom(source)` | editviews, editable arrays | copies a view of equal length; different lengths trap with `T0001` |
-| `s.contains(value)`, `s.find(value)` | arrays, views, editviews | membership, and the index of the first equal element as an optional |
-| `s.sortelements()` | editviews, editable arrays of an ordered type | stable sort in place |
-| `p.address` | pointers | the address as `unsignedinteger` |
-| `o.takevalue()` | optional places, through an edit loan | the value, leaving `none` in the place |
+| Member | Signature | Semantics | Failure modes | Cost |
+|---|---|---|---|---|
+| `length` | property `unsignedinteger length` of arrays, views, editviews and strings | the number of elements, or of bytes for a string | none | constant |
+| `start` | property `pointer of T start` of views, editviews and strings | the address of the first element, never zero, even for an empty view | none | constant |
+| `bytes` | property `view of unsignedinteger8 bytes` of strings | the text as bytes | none | constant |
+| `first`, `last` | `function optional of read T first(view of T items) from items` | the first or the last element | `none` when empty | constant |
+| `splitat` | `function tuple of (view of T, view of T) splitat(view of T items, unsignedinteger index) from items` | the elements before and from `index` | `T0001` when `index` exceeds the length | constant |
+| `editsplitat` | `function tuple of (editview of T, editview of T) editsplitat(editview of T items, unsignedinteger index) from items` | the same as two disjoint editviews, which may be edited independently and in parallel | `T0001` as above | constant |
+| `swapelements` | `function swapelements(editview of T items, unsignedinteger first, unsignedinteger second)` | exchanges two elements; correct when the indices are equal | `T0001` for an index out of range | constant |
+| `fill` | `function fill(editview of T items, T value) where T is copyable` | sets every element to a copy of `value` | none | linear |
+| `copyfrom` | `function copyfrom(editview of T items, view of T source) where T is copyable` | copies `source`, which has the same length | `T0001` for different lengths | linear |
+| `contains`, `find` | `function optional of unsignedinteger find(view of T items, read T value) where T is equatable` | whether an equal element exists, and the index of the first one | none | linear |
+| `sortelements` | `function sortelements(editview of T items) where T is ordered` | a stable sort in place, without allocation | none | n log n comparisons and at most n log squared n element moves |
+| `address` | property `unsignedinteger address` of pointers | the address as an integer | none | constant |
+| `takevalue` | `function optional of T takevalue(edit optional of T place)` | the value, leaving `none` in the place | none | constant |
+
+`contains` has the signature of `find` with result type `boolean`, and `last` that of `first`.
 
 ## Type properties {#type-properties}
 
@@ -101,7 +103,7 @@ export interface negatable of T
 | `function writecharacter(edit formatter output, character value)` | Appends one character. |
 | `function writevalue(edit formatter output, T value) where T is printable` | Appends the text of `value`, formatted without format words. |
 
-The format words that apply to every type, `width`, `left`, `right`, `center` and `debug`, are handled by the formatter: `debug` calls `debugformat` instead of `format`, and padding is added around the text the function writes. When a hole asks for right or centered alignment, the formatter first collects that text in the result region of the enclosing statement, so that it can measure it; no other storage is used. The other format words apply only to numbers and strings, and are error `H0311` on any other type.
+The format words that apply to every type, `width`, `left`, `right`, `center` and `debug`, are handled by the formatter: `debug` calls `debugformat` instead of `format`, and padding is added around the text the function writes. When a hole asks for right or centered alignment, the formatter first collects that text in the result region of the enclosing statement, so that it can measure it; no other storage is used. The other format words apply only to numbers, strings and characters, as [Section 2.9.5](#interpolation){.xref} lists, and are error `H0311` on any other type.
 
 ```huros
 structure Point
@@ -126,7 +128,31 @@ function main()
 
 A `for` loop over a subject of type `Collection` uses `iterable` (`for x in c`), `editable` (`for edit x in c`) or `consumable` (`for x in move c`). The loop holds a read loan, an edit loan or ownership of the subject for its whole duration, which is what rejects iterator invalidation ([Section 5.12](#example-iterator){.xref}). Because `next` returns items derived from the collection rather than from the position, the items of a read iteration may be kept for as long as the collection is held.
 
-The prelude also declares `integral`, satisfied by every integer type, `floatingpoint`, satisfied by every floating-point type, and `numeric`, satisfied by both; they carry no functions and are used as bounds by numeric library functions. `hashing.hashable`, `memory.allocator`, `io.reader` and `io.writer` are declared in their modules.
+**Closed interfaces.** The following interfaces have no functions, so structural conformance cannot apply to them: each is satisfied exactly by the types listed, a program cannot add a type to one, and each gives generic code the operations listed. `atomicvalue`, `vectorelement` and `registervalue` are declared in their modules; the others are prelude interfaces.
+
+| Interface | Satisfied exactly by | Operations available in generic code |
+|---|---|---|
+| `integral` | every integer type | integer literals, the arithmetic, bitwise and shift operators, comparisons, and the type properties of integers ([Section 9.3](#type-properties){.xref}) |
+| `byteintegral` | the integer types of 8, 16, 32, 64 and 128 bits, `integer` and `unsignedinteger` | as `integral` |
+| `floatingpoint` | every floating-point type | floating-point literals, the arithmetic operators, comparisons, and the type properties of floating-point types |
+| `numeric` | every integer and floating-point type | integer literals, the arithmetic operators, comparisons, `T.convert` and `T.nearest` |
+| `atomicvalue` | integers of 8 to 64 bits, `integer`, `unsignedinteger`, `boolean` and pointers to unanchored types, and 128-bit integers where `target.hasfeature("atomic128")` holds | copying; the operations of `atomics` |
+| `vectorelement` | the lane types of `vector` ([Section 4.14](#vector-types){.xref}) | copying; the operations of `simd` |
+| `registervalue` | the types listed in `hardware` | copying; the operations of `hardware` |
+
+**Conformances of the built-in types.** The built-in types satisfy the prelude interfaces through functions that the prelude and the `hashing` module declare.
+
+| Types | Interfaces |
+|---|---|
+| integer types | `equatable`, `ordered`, `printable`, `hashing.hashable`, `addable`, `subtractable`, `multipliable`, `divisible`, and `negatable` for signed types |
+| floating-point types | `equatable`, by IEEE equality; `ordered`, by the IEEE total order ([Section 4.19](#arithmetic){.xref}); `printable`, `addable`, `subtractable`, `multipliable`, `divisible` and `negatable`; not `hashing.hashable` |
+| `boolean` | `equatable`, `ordered` with `false` before `true`, `printable`, `hashing.hashable` |
+| `character` | `equatable`, `ordered` by scalar value, `printable`, `hashing.hashable` |
+| `string` | `equatable`, `ordered` by bytes, `printable`, `hashing.hashable` |
+| tuples, arrays and optionals | `equatable`, `ordered` (element by element, with `none` first) and `hashing.hashable` when all their components are; `printable` when all their components are |
+| structures and enumerations | only through functions their own module declares ([Section 6.6](#generic-semantics){.xref}) |
+
+`hashing.hashable`, `memory.allocator`, `io.reader` and `io.writer` are declared in their modules.
 
 ## Conventions of the reference {#library-conventions}
 
@@ -141,5 +167,11 @@ Each module below lists its types, its constants and its functions. A type entry
 - a runnable **example**. An example is the body of `main` in a module that imports the documented module. When it also uses other modules, its label names them, and the module imports them as well. Its expected output follows it.
 
 Functions declared `unchecked function` list their obligations under safety, and may be called only from unchecked code ([Section 5.11](#unchecked){.xref}).
+
+**Examples that need a board or a GPU.** An example of a function that exists only on freestanding targets is labelled as run in the **freestanding harness**: its statements replace the body of `example` in the program below, which is compiled for `thumbv7em-none-eabihf` with `build.resultregion = 4096` and run by `huros test` on the emulated MPS2 board with a Cortex-M4 processor that QEMU provides as `mps2-an386`. The program writes its output to the board's first serial port, UART0, through `report`, and the expected output is what appears there ([Section 8.4](#tool-test){.xref}).
+
+<!-- generate: freestanding-harness -->
+
+An example of a function that exists only inside GPU kernels is a module fragment that declares a kernel. `huros test` compiles it for `nvptx64-nvidia-cuda` and, on a machine with a GPU, launches it with one block of 32 threads through a generated host program, which gives each `view` and `outputview` parameter a zero-filled buffer of 32 elements and fails the test if the launch or the kernel fails.
 
 <!-- generate: library-reference -->

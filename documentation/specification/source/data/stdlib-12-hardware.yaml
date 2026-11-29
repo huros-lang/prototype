@@ -1,6 +1,6 @@
 name: hardware
 layer: freestanding
-availability: every target; interrupt and barrier functions map to the target's instructions, and on hosted targets interrupt control is unavailable (`H0207`)
+availability: every target; interrupt and barrier functions map to the target's instructions, and on hosted targets interrupt control is unavailable (`H0207`). Examples of the freestanding-only functions run in the freestanding harness of Section 9.5
 depends: []
 summary: Device registers, interrupt control, barriers, cycle counters and start-up code for bare-metal programs.
 description: |
@@ -11,7 +11,7 @@ types:
     semantics: A device register at a fixed address. Every load and store is a volatile access of exactly the width of T, never merged, split or removed.
   registervalue:
     declaration: export interface registervalue of T
-    semantics: Satisfied by `unsignedinteger8`, `unsignedinteger16`, `unsignedinteger32`, `unsignedinteger64` and structures with `pragma layout bits` of those widths whose fields are integers and booleans, so that every bit pattern a device returns is a valid value.
+    semantics: A closed interface ([Section 9.4](#standard-interfaces){.xref}), satisfied exactly by `unsignedinteger8`, `unsignedinteger16`, `unsignedinteger32`, `unsignedinteger64` and structures with `pragma layout bits` of those widths whose fields are integers and booleans, so that every bit pattern a device returns is a valid value.
   interruptstate:
     declaration: export structure interruptstate
     semantics: Whether interrupts were enabled, as returned by `disableinterrupts`.
@@ -23,11 +23,15 @@ functions:
     complexity: constant
     allocation: none
     safety: "`address` is a device register of type T that is valid for the program's lifetime, and no other register value refers to it, except through loans of this one."
+    harness: freestanding
     example: |
-      unchecked "0x40021000 is the clock control register of the board"
-          constant address = pointer of unsignedinteger32.fromaddress(0x40021000)
-          variable clock = hardware.register of unsignedinteger32 (address)
-          clock.store(clock.load() | 1)
+      unchecked "0x40004010 is the baud divider register of UART0, which nothing else uses"
+          constant address = pointer of unsignedinteger32.fromaddress(0x40004010)
+          variable divider = hardware.register of unsignedinteger32 (address)
+          divider.store(16)
+          report("{divider.load()}")
+    output: |
+      16
   - name: load
     signature: export function T load(read register of T device) where T is registervalue
     semantics: A volatile load.
@@ -35,12 +39,16 @@ functions:
     complexity: one load instruction
     allocation: none
     safety: none
+    harness: freestanding
     example: |
-      unchecked "0x40011004 is the status register of the board's UART"
-          constant address = pointer of unsignedinteger32.fromaddress(0x40011004)
-          constant status = hardware.register of unsignedinteger32 (address)
-          constant ready = (status.load() & 0x80) != 0
-          ignore(ready)
+      variable full = true
+      unchecked "0x40004004 is the state register of UART0; report is not called while it lives"
+          constant address = pointer of unsignedinteger32.fromaddress(0x40004004)
+          constant state = hardware.register of unsignedinteger32 (address)
+          full = (state.load() & 1) != 0
+      report("{full}")
+    output: |
+      false
   - name: store
     signature: export function store(edit register of T device, T value) where T is registervalue
     semantics: A volatile store.
@@ -48,11 +56,16 @@ functions:
     complexity: one store instruction
     allocation: none
     safety: none
+    harness: freestanding
     example: |
-      unchecked "0x40011008 is the data register of the board's UART"
-          constant address = pointer of unsignedinteger32.fromaddress(0x40011008)
+      unchecked "0x40004000 is the data register of UART0; report is not called while it lives"
+          constant address = pointer of unsignedinteger32.fromaddress(0x40004000)
           variable data = hardware.register of unsignedinteger32 (address)
-          data.store(65)
+          data.store(72)
+          data.store(105)
+          data.store(10)
+    output: |
+      Hi
   - name: disableinterrupts
     signature: export function interruptstate disableinterrupts()
     semantics: Disables interrupts and returns whether they were enabled.
@@ -60,9 +73,13 @@ functions:
     complexity: constant
     allocation: none
     safety: none
+    harness: freestanding
     example: |
       constant previous = hardware.disableinterrupts()
+      report("disabled")
       hardware.restoreinterrupts(previous)
+    output: |
+      disabled
   - name: restoreinterrupts
     signature: export function restoreinterrupts(interruptstate previous)
     semantics: Enables interrupts if `previous` says they were enabled.
@@ -70,8 +87,12 @@ functions:
     complexity: constant
     allocation: none
     safety: none
+    harness: freestanding
     example: |
       hardware.restoreinterrupts(hardware.disableinterrupts())
+      report("restored")
+    output: |
+      restored
   - name: enableinterrupts
     signature: export function enableinterrupts()
     semantics: Enables interrupts.
@@ -79,8 +100,12 @@ functions:
     complexity: constant
     allocation: none
     safety: none
+    harness: freestanding
     example: |
       hardware.enableinterrupts()
+      report("enabled")
+    output: |
+      enabled
   - name: waitforinterrupt
     signature: export function waitforinterrupt()
     semantics: Halts the processor until an interrupt arrives, using the target's wait instruction.
@@ -88,8 +113,12 @@ functions:
     complexity: constant
     allocation: none
     safety: none
+    harness: freestanding
     example: |
+      report("waiting")
       hardware.waitforinterrupt()
+    output: |
+      waiting
   - name: criticalsection
     signature: export function R criticalsection(take F body) where R is type, F is function R ()
     semantics: Runs `body` with interrupts disabled and restores the previous state afterwards, including when `body` returns early.
@@ -97,11 +126,15 @@ functions:
     complexity: the cost of `body` plus two instructions
     allocation: none
     safety: none
+    harness: freestanding
     example: |
       variable ticks = 0
       function increment()
           ticks += 1
       hardware.criticalsection(move increment)
+      report("{ticks}")
+    output: |
+      1
   - name: memorybarrier
     signature: export function memorybarrier()
     semantics: Orders all earlier memory accesses, including device accesses, before all later ones; `instructionbarrier` instead flushes the instruction pipeline after code or configuration changes.

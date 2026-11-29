@@ -10,7 +10,7 @@ identifier        = ( letter | "_" ) { letter | digit | "_" } ;
                     (* is not a reserved word *)
 letter            = "A" | ... | "Z" | "a" | ... | "z" ;
 digit             = "0" | ... | "9" ;
-reserved-word     = keyword | alias | reserved-type-name | sized-word ;
+reserved-word     = keyword | alias | reserved-type-name ;
 keyword           = "function" | "return" | "if" | "elseif" | "else" | "for" | "in"
                   | "while" | "repeat" | "until" | "to" | "break" | "continue" | "match"
                   | "case" | "pass" | "defer" | "structure" | "enumeration" | "interface"
@@ -26,9 +26,6 @@ reserved-type-name = "boolean" | "character" | "string" | "integer" | "unsignedi
 width             = nonzero-digit { digit } ;
                     (* 2 to 128 after "integer" and "int"; 1 to 128 after "unsignedinteger"
                        and "uint" *)
-sized-word        = ( "int" | "uint" | "integer" | "unsignedinteger" ) decimal-digits ;
-                    (* every such word is reserved; one that is not an alias or a
-                       reserved type name, such as int1, int200 or int08, is error H0012 *)
 decimal-digits    = digit { digit } ;
 integer-literal   = decimal-literal | hex-literal | octal-literal | binary-literal ;
 decimal-literal   = "0" | nonzero-digit { [ "_" ] digit } ;

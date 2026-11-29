@@ -323,7 +323,7 @@ groups:
   - key: wasm
     title: WebAssembly targets
     intro: |
-      WebAssembly modules run in a WebAssembly engine, which is a virtual machine, so all of them are counted with emulation. Node.js is preinstalled on `ubuntu-24.04`; Wasmtime is not, so each WebAssembly job installs a pinned Wasmtime release and verifies the archive's hash. Headless browsers are not needed for any target in the matrix.
+      WebAssembly modules run in a WebAssembly engine, which is a virtual machine, so all of them are counted with emulation. Node is preinstalled on `ubuntu-24.04`; Wasmtime is not, so each WebAssembly job installs a pinned Wasmtime release and verifies the archive's hash. Headless browsers are not needed for any target in the matrix.
     entries:
       - id: wasm32-unknown-unknown
         status: emulated

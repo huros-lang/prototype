@@ -183,9 +183,9 @@ label = "items"
 count += limit
 ```
 
-At module level, the initializer of a `constant` or `variable` is evaluated at compile time. A module-level `constant` is placed in read-only storage, so its type must give read access only: it may not have interior mutability ([Section 5.6](#anchors){.xref}) or contain an exclusive value, that is, an edit loan, an editview or an `editdynamic` value ([Section 5.5](#loans){.xref}); otherwise the declaration is error `H0314`.
+At module level, the initializer of a `constant` or `variable` is evaluated at compile time. A module-level `constant` is placed in read-only storage, so its type must give read access only: it may not have interior mutability ([Section 5.6](#anchors){.xref}) or contain an exclusive value, that is, an edit loan, an editview or an `editdynamic` value ([Section 5.5](#loans){.xref}); otherwise the declaration is error `H0314`. A module-level constant is never moved out of, because read-only storage cannot record that it is empty: a value of a type that is not copyable is used through read loans (`H0419`). A module-level `variable` is placed in writable storage, so its initial value may have interior mutability.
 
-**Module-level variables.** Every thread, every interrupt handler and every signal handler can name a module-level `variable`, and the compiler cannot see all the functions that use it at a given time. Checked code may therefore only read a module-level variable and lend it for reading, and only when its type is shareable ([Section 6.8](#concurrency){.xref}). Types such as `atomics.atomic of integer` and `sync.mutex of T` are shareable and change only through their own synchronized functions, which take read loans, so they are the usual types of module-level variables. Assigning a module-level variable, lending it for editing, moving out of it, and any use of one whose type is not shareable require an `unchecked` context ([Section 5.11](#unchecked){.xref}). The rule is the same for variables with `pragma threadlocal` and inside interrupt handlers.
+**Module-level variables.** Every thread, every interrupt handler and every signal handler can name a module-level `variable`, and the compiler cannot see all the functions that use it at a given time. The type of a module-level variable must therefore be unanchored ([Section 5.6](#anchors){.xref}), so that nothing stored in it can refer to storage that ends (`H0417`). Checked code may only read a module-level variable and lend it for reading, and only when its type is shareable ([Section 6.8](#concurrency){.xref}). Types such as `atomics.atomic of integer` and `sync.mutex of T` are shareable and change only through their own synchronized functions, which take read loans, so they are the usual types of module-level variables. Assigning a module-level variable, lending it for editing, moving out of it, and any use of one whose type is not shareable require an `unchecked` context ([Section 5.11](#unchecked){.xref}). The rule is the same for variables with `pragma threadlocal` and inside interrupt handlers.
 
 ### Foreign declarations {#foreign-declarations}
 
@@ -226,7 +226,7 @@ function describe(map of (string, integer) stock, string item)
 
 `while` repeats its block while a condition holds; it accepts binding conditions. `repeat` runs its block, then evaluates the condition after `until` and repeats while the condition is false. Names declared in the body of a `repeat` are visible in its `until` condition.
 
-`for` iterates over an iterable value ([Section 9.4](#standard-interfaces){.xref}). The loop variable is a read loan of each element. `for edit` makes it an edit loan, and iterating over `move` of a value consumes the value and binds each element by ownership. A parenthesized list of names splits tuple elements.
+`for` iterates over an iterable value ([Section 9.4](#standard-interfaces){.xref}). The loop variable is a read loan of each element. `for edit` makes it an edit loan, and iterating over `move` of a value consumes the value and binds each element by ownership; a temporary subject whose type is consumable but not iterable, such as a directory listing, is consumed in the same way. A parenthesized list of names splits tuple elements.
 
 ```huros
 from collections import map
@@ -399,7 +399,7 @@ A pragma in a position its scope does not allow, an unknown pragma name, or an i
 | Pragma | Scope | Arguments | Effect |
 |---|---|---|---|
 | `module` | module | a module-capable pragma (`checks`, `floatingpoint`) and its arguments | Applies the pragma to every declaration of the module. |
-| `checks` | module, function, block | `forbid` or `allow`, then optional kinds: `bounds`, `overflow`, `division`, `shift`, `slice`, `region` | `forbid` makes every residual run-time check of the listed kinds (all kinds if none listed) in scope a compile-time error `H0701`. No code generation change. |
+| `checks` | module, function, block | `forbid` or `allow`, then optional kinds: `bounds`, `overflow`, `division`, `shift`, `slice`, `region`, `stack`, `must` | `forbid` makes every residual run-time check of the listed kinds in scope a compile-time error `H0701`; with no kinds listed, it applies to all eight. `stack` covers the entry comparison of [Section 5.2](#safety-boundary){.xref}, and `must` covers every `must` in scope. No code generation change. |
 | `floatingpoint` | module, function, block | `strict` (default) or `relaxed` | `relaxed` permits reassociation, contraction to fused multiply-add, reciprocal approximation, approximate library functions and ignoring the sign of zero. It never permits assuming that values are not NaN or infinite. |
 | `inline` | function | `always`, `never` or `hint` | Requests or forbids inlining; `always` is an error if inlining is impossible (recursion, address taken). |
 | `cold` | function | none | Marks the function rarely executed; branches to calls of it are laid out as unlikely. |

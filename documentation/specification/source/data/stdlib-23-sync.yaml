@@ -4,22 +4,22 @@ availability: hosted targets with threads
 depends: [memory, time]
 summary: Mutexes, read-write locks, condition variables, one-time initialization, barriers, semaphores and channels.
 description: |
-  Every type here is shareable when its contents are sendable, so it can be used through read loans from several threads. Locks return guards: a guard holds a read loan of its lock, gives edit access to the protected value, and releases the lock when it is destroyed, so a lock is never left held by a forgotten release call and the protected value cannot be reached without the lock.
+  Every type here requires unanchored contents, so a value stored through a read loan never refers to storage that ends, and is shareable when its contents are sendable, so it can be used through read loans from several threads. Locks return guards: a guard holds a read loan of its lock, gives edit access to the protected value, and releases the lock when it is destroyed, so a lock is never left held by a forgotten release call and the protected value cannot be reached without the lock.
 types:
   mutex:
-    declaration: export structure mutex of T
+    declaration: export structure mutex of T where T is unanchored
     semantics: Mutual exclusion around a value of T. Blocking uses the system's wait primitive, such as `futex` on Linux.
   guard:
-    declaration: export structure guard of T
+    declaration: export structure guard of T where T is unanchored
     semantics: Proof that a mutex is held; destroying it releases the mutex.
   readwritelock:
-    declaration: export structure readwritelock of T
+    declaration: export structure readwritelock of T where T is unanchored
     semantics: Many readers or one writer around a value of T. It is shareable when T is sendable and shareable, because readers on several threads read the value at the same time.
   readguard:
-    declaration: export structure readguard of T
+    declaration: export structure readguard of T where T is unanchored
     semantics: Proof that a read-write lock is held for reading; destroying it releases that hold.
   writeguard:
-    declaration: export structure writeguard of T
+    declaration: export structure writeguard of T where T is unanchored
     semantics: Proof that a read-write lock is held for writing; destroying it releases the lock.
   semaphore:
     declaration: export structure semaphore
@@ -44,7 +44,7 @@ types:
     semantics: The other end of a channel has been destroyed or closed.
 functions:
   - name: create
-    signature: export function mutex of T create(take T value) from value where T is sendable
+    signature: export function mutex of T create(take T value) from value where T is sendable and unanchored
     semantics: A mutex protecting `value`.
     errors: none
     complexity: constant
@@ -96,7 +96,7 @@ functions:
     output: |
       passed
   - name: lock
-    signature: export function guard of T lock(read mutex of T protected) from protected where T is sendable
+    signature: export function guard of T lock(read mutex of T protected) from protected where T is sendable and unanchored
     semantics: Waits for the mutex and returns a guard. Locking a mutex already held by the same thread waits forever, which is a deadlock and not a memory error.
     errors: none
     complexity: constant when uncontended
@@ -110,7 +110,7 @@ functions:
     output: |
       1
   - name: access
-    signature: export function edit T access(edit guard of T held) from held where T is sendable
+    signature: export function edit T access(edit guard of T held) from held where T is sendable and unanchored
     semantics: An edit loan of the protected value.
     errors: none
     complexity: constant
@@ -125,7 +125,7 @@ functions:
     output: |
       10
   - name: trylock
-    signature: export function optional of guard of T trylock(read mutex of T protected) from protected where T is sendable
+    signature: export function optional of guard of T trylock(read mutex of T protected) from protected where T is sendable and unanchored
     semantics: A guard if the mutex is free, otherwise `none` without waiting.
     errors: none
     complexity: constant
@@ -137,7 +137,7 @@ functions:
     output: |
       false
   - name: wait
-    signature: export function guard of T wait(read condition signal, take guard of T held) from held where T is sendable
+    signature: export function guard of T wait(read condition signal, take guard of T held) from held where T is sendable and unanchored
     semantics: Atomically releases the guard's mutex and waits until notified, then locks again and returns a new guard. Wake-ups without notification are possible, so callers wait in a loop. `notifyone` and `notifyall` wake waiting threads.
     related:
       - name: notifyone
@@ -187,7 +187,7 @@ functions:
     output: |
       through
   - name: create
-    signature: export function readwritelock of T create(take T value) from value where T is sendable
+    signature: export function readwritelock of T create(take T value) from value where T is sendable and unanchored
     semantics: A read-write lock protecting `value`.
     errors: none
     complexity: constant
@@ -199,11 +199,11 @@ functions:
     output: |
       3
   - name: readlock
-    signature: export function readguard of T readlock(read readwritelock of T protected) from protected where T is sendable
+    signature: export function readguard of T readlock(read readwritelock of T protected) from protected where T is sendable and unanchored
     semantics: Waits until no writer holds the lock and returns a guard for reading. Several read guards can exist at once, on any threads. `writelock` waits until no reader or writer holds the lock and returns a guard for writing; taking any guard of a lock for which the same thread holds a write guard waits forever.
     related:
       - name: writelock
-        signature: export function writeguard of T writelock(read readwritelock of T protected) from protected where T is sendable
+        signature: export function writeguard of T writelock(read readwritelock of T protected) from protected where T is sendable and unanchored
     errors: none
     complexity: constant when uncontended
     allocation: none
@@ -217,11 +217,11 @@ functions:
     output: |
       16
   - name: reading
-    signature: export function read T reading(read readguard of T held) from held where T is sendable
+    signature: export function read T reading(read readguard of T held) from held where T is sendable and unanchored
     semantics: A read loan of the protected value. `writing` gives an edit loan through an edit loan of a write guard.
     related:
       - name: writing
-        signature: export function edit T writing(edit writeguard of T held) from held where T is sendable
+        signature: export function edit T writing(edit writeguard of T held) from held where T is sendable and unanchored
     errors: none
     complexity: constant
     allocation: none

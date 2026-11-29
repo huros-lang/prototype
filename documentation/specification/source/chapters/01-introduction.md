@@ -16,6 +16,7 @@ The following terms have fixed meanings in this document.
 - A **[diagnostic]{.ix}** is a message with a code. A code of the form `H` followed by four digits marks an error, which makes the program, the manifest or the command fail; a code of the form `W` followed by four digits marks a warning, which never changes whether a program is accepted.
 - A **[trap]{.ix}** is the defined termination of a program at a specific operation. Trap codes have the form `T` followed by four digits ([Section 6.13](#traps){.xref}).
 - **Implementation-defined** behaviour is behaviour that a conforming implementation chooses and documents. This specification never leaves behaviour undefined.
+- An **[assumption pragma]{.ix}** is `pragma assume` or `pragma stackcheck off` ([Section 5.11](#unchecked){.xref}).
 - A **[checked program]{.ix}** is a program in which no package contains an `unchecked` block, an `unchecked` function or an assumption pragma, apart from the standard library.
 
 ## Notation {#notation}

@@ -50,7 +50,7 @@ types:
     semantics: The four normalization forms, NFC, NFD, NFKC and NFKD.
   graphemes:
     declaration: export structure graphemes
-    semantics: An iterable over the extended grapheme clusters of a string; each item is a `string` view.
+    semantics: An iterable over the extended grapheme clusters of a string, through `begin` and `next`; each item is a `string` view.
 functions:
   - name: version
     signature: export function string version()
@@ -177,3 +177,22 @@ functions:
       print("{unicode.displaywidth("\u{65E5}\u{672C}")}")
     output: |
       4
+  - name: begin
+    signature: export function unsignedinteger begin(read graphemes clusters)
+    semantics: "The iteration functions of `graphemes`, which make it `iterable` with items `string`, one extended grapheme cluster each."
+    related:
+      - name: next
+        signature: export function optional of string next(read graphemes clusters, edit unsignedinteger position) from clusters
+    errors: none
+    complexity: linear in the length of the cluster returned
+    allocation: none
+    safety: The clusters are views of the text.
+    example: |
+      constant clusters = unicode.graphemes("ab")
+      variable position = clusters.begin()
+      while constant cluster = clusters.next(edit position)
+          print(cluster)
+    output: |
+      a
+      b
+

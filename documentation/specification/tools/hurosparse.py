@@ -110,14 +110,10 @@ def classify_word(word: str, line: int, column: int) -> Token:
     sized = SIZED_TYPE.match(word)
     if sized:
         base = {"int": "integer", "uint": "unsignedinteger"}.get(sized.group(1), sized.group(1))
-        if sized.group(2).startswith("0"):
-            raise HurosSyntaxError("H0012", f"the width in '{word}' has a leading zero", line, column)
         width = int(sized.group(2))
-        if base == "integer" and not 2 <= width <= 128:
-            raise HurosSyntaxError("H0012", f"signed integer width {width} is outside 2 to 128", line, column)
-        if base == "unsignedinteger" and not 1 <= width <= 128:
-            raise HurosSyntaxError("H0012", f"unsigned integer width {width} is outside 1 to 128", line, column)
-        return Token("type", f"{base}{width}", line, column, word)
+        lowest = 2 if base == "integer" else 1
+        if not sized.group(2).startswith("0") and lowest <= width <= 128:
+            return Token("type", f"{base}{width}", line, column, word)
     return Token("name", word, line, column, word)
 
 

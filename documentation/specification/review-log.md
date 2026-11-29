@@ -100,3 +100,37 @@ The PDF built after the cycle 1 fixes was given to a new reviewer with only the 
 | 25 | Non-blocking | 1.4, 7.11 | The runtime support library seemed to contradict G1. | 7.11 explains why it is not a runtime in G1's sense. |
 
 The strict rebuild passed: cross-references resolve, every sample, signature and example parses as printed, every example calls each function of its entry, every sample imports the modules it uses, no code line exceeds its box, and the lint is clean. The PDF was then submitted to a new reviewer.
+
+## Cycle 3
+
+The first attempt of this cycle stopped after the reviewer had only extracted the text, because of a usage limit; the same reviewer was resumed after the limit reset, with the same two files.
+
+**Verdict:** no sign-off, with 13 blocking and 10 non-blocking findings. The reviewer again found no em dashes, no marketing or roadmap wording, and no fabricated runner or release claim among those it checked on the web.
+
+| # | Severity | Location | Finding | Resolution |
+|---|---|---|---|---|
+| 1 | Blocking | 3.2.6, 5.5, 5.6, R8 | A loan of a local could be stored in a module-level mutex through its guard and read after the frame ended. | Module-level variables must have unanchored types (H0417), and every type that changes through read loans requires unanchored contents; the false sentence was corrected. |
+| 2 | Blocking | 5.6, 5.8, 6.5, 9.10 | A store into a cell through a read-captured closure, an erased function or a loan held in a field escaped R6. | Cells, mutexes, read-write locks, once values, shared owners, channels and atomics all require unanchored contents, so nothing that a read loan stores can dangle; the interior-mutability clause of R6 was removed as unnecessary. |
+| 3 | Blocking | 6.5 | A closure that moved out of an owned capture could be called repeatedly, destroying the value more than once. | Such a closure is a consuming closure: calling it consumes it, it is passed only in take mode, it cannot be erased, and generic bodies treat owned callables the same way (H0418). |
+| 4 | Blocking | 3.2.6 | Moving out of a module-level constant duplicated ownership. | Module-level constants cannot be moved out of (H0419). |
+| 5 | Blocking | 5.6, 6.8 | `unanchored` was derived as true for pointer-based containers of anchored types. | A pointer to an anchored type is anchored, and every library type that stores values of a type argument is anchored exactly when one of its type arguments is. |
+| 6 | Blocking | 5.11, 4.2 | Plain types included integers of widths that are not a whole number of bytes, so checked reinterpretation could create invalid integers. | Only integers of 8, 16, 32, 64 and 128 bits and the address-width types are plain, with bits-layout structures of integers and booleans. |
+| 7 | Blocking | 9.20 | GPU buffers exposed uninitialized device memory to checked code. | Buffers are zero-filled and their element type must be plain; the launch obligation states that outputs hold valid values. |
+| 8 | Blocking | 5.2, 5.7, 5.10, 7.11, B.1 | The guard-page mechanism stated for hosted targets does not exist on WebAssembly. | WebAssembly targets use the entry stack comparison, the region is a block of linear memory, and the claim is recorded as verified. |
+| 9 | Blocking | 6.7, 3.2.6 | H0314 also forbade the module-level atomics and mutexes that the safety model relies on. | H0314 applies only to module-level constants and `compiletime` results; variables live in writable storage. |
+| 10 | Blocking | 9.4, 6.6 | Marker interfaces without functions were satisfied by every type and provided no operations; built-in conformances were unstated. | Seven closed interfaces with exact membership and operations, a table of the built-in types' conformances, and `byteintegral` for `byteswap`. |
+| 11 | Blocking | 4.17 | Anonymous functions passed to function-type bounds, untyped bindings from loans, and partial explicit type arguments were unspecified. | All three are specified in the inference rules. |
+| 12 | Blocking | 9.2, 9.6, 5.7 | Missing set length, iteration functions, fixed-list access and atomicshared functions; an overstated elements claim; sequence members without signatures; no way to set a thread's region size. | Iteration functions with item types for every iterable library type, a drain type for consuming lists, the missing functions, corrected claims, full sequence member entries, and `build.threadregion`. |
+| 13 | Blocking | 9.5, 9.17, 9.20, 8.4 | Hardware and GPU device examples could not run as bodies of `main`. | Freestanding-only examples run in a defined harness on an emulated board with their output on its serial port, and device-only examples are kernels that `huros test` launches; the board model is recorded as assumed. |
+| 14 | Non-blocking | 3.7, 8.5 | `pragma checks forbid` could not cover `must` or stack checks. | Kinds `stack` and `must` added, and the no-kind case stated. |
+| 15 | Non-blocking | 1.2 | Assumption pragma was undefined. | Defined in 1.2 and in the glossary. |
+| 16 | Non-blocking | 4.6, 6.3, 6.7, 6.8 | Missing rules for self-containing types, cyclic constants, kernel parameters and fresh error values. | Rules and codes H0320, H0321 and H0809 added; error values follow the rules for results. |
+| 17 | Non-blocking | 4.19, 9.4 | Comparison of NaN under `ordered` was unspecified. | `compare` on floating-point types is the IEEE total order; the operators remain the IEEE comparisons. |
+| 18 | Non-blocking | 5.11 | The register example could be called twice. | `openuart` is an unchecked function documented to be called once. |
+| 19 | Non-blocking | various | Wrong references and error texts. | Corrected. |
+| 20 | Non-blocking | 9.13 | An example's output depended on how strings are fed to a hasher. | Feeding is specified, and the example compares two hashers fed the same bytes. |
+| 21 | Non-blocking | 11.6.3, B.3 | A tool name embedded another language's abbreviation. | Written as Node. |
+| 22 | Non-blocking | 10.2 | The line-count method could not apply to other implementations. | Each implementation is counted with its own comment syntax, recorded in the benchmark's configuration. |
+| 23 | Non-blocking | 2.7, A.1 | Invalid sized words were reserved. | Only valid type names and aliases are reserved; other such words are identifiers with warning W0102. |
+
+The strict rebuild passed with every check of the previous cycles, now also validating the freestanding harness and every example against it. The PDF was then submitted to a new reviewer.

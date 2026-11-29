@@ -101,12 +101,12 @@ An importing module is recompiled only when the hash of an interface it uses cha
 
 ## Runtime support library {#runtime-support}
 
-A program links a small runtime support library, of which only the parts the program uses are included. It is not a runtime in the sense of goal G1: it contains no garbage collector, no scheduler, no reflection data and no threads, and it runs no code of its own. Every routine in it is called by code the compiler generated for an operation the program wrote, at a cost stated where the operation is specified, and a freestanding program can avoid every part except the builtins its operations need. Its parts are:
+A program links a small runtime support library, of which only the parts the program uses are included. It is not a runtime in the sense of goal G1: it contains no garbage collector, no scheduler, no reflection data and no threads, and apart from the start-up glue of hosted executables, which calls `main`, it runs no code of its own. Every other routine in it is called by code the compiler generated for an operation the program wrote, at a cost stated where the operation is specified, and a freestanding program can avoid every part except the builtins its operations need. Its parts are:
 
 - **start-up glue** for hosted executables: it records the command-line arguments and environment, reserves the main thread's result region if the program uses one, sets up the buffers of the standard streams, calls `main` and turns a failure of `main` into exit status 1;
 - **the trap path** described in [Section 6.13](#traps){.xref};
 - **compiler builtins**: routines for operations the hardware lacks, such as 128-bit division, `float128` arithmetic and floating-point emulation on processors without a floating-point unit;
-- **stack probes** for hosted targets and the stack limit check for freestanding targets.
+- **stack probes** for hosted targets with memory protection, and the stack limit check for freestanding and WebAssembly targets.
 
 A freestanding program links only the builtins it uses and a trap path that calls its trap handler.
 

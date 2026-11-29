@@ -7,6 +7,8 @@ terms:
     definition: The set of anchors of a value, computed by the compiler; while the value is live, every loan in it stays live.
   - term: anchored type
     definition: A type whose values can depend on storage other than static storage, such as loans, views, `string` and closures.
+  - term: assumption pragma
+    definition: '`pragma assume` or `pragma stackcheck off`: a declaration pragma that asserts a property the compiler cannot check, listed in the audit report like an unchecked block.'
   - term: block
     definition: The lines that follow a block header and are indented exactly four spaces more than it.
   - term: checked program
@@ -17,6 +19,8 @@ terms:
     definition: A compile-time expression over `target` properties, evaluated before name resolution, that selects declarations and branches for a target.
   - term: conformance
     definition: The relation between a type and an interface that it satisfies, decided only by functions in the module of the type or of the interface.
+  - term: consuming closure
+    definition: A closure that moves out of a variable it owns; calling it consumes it, so it runs at most once and is passed only in take mode.
   - term: continuation line
     definition: A physical line that continues the previous logical line because a bracket is open or the previous line ended with an operator.
   - term: copyable
@@ -31,6 +35,8 @@ terms:
     definition: A window onto contiguous elements through which they can be modified.
   - term: erased function value
     definition: The two-address form of a closure, its code and the address of its captured state, written as a function type.
+  - term: exclusive value
+    definition: 'An edit loan, an editview or an editdynamic value: a value that grants access no other value may grant at the same time, which is never copied, only moved or re-lent.'
   - term: flatlowercase
     definition: The naming convention of the language and library surface; all lowercase, with words joined and no separators.
   - term: flow facts
@@ -66,7 +72,7 @@ terms:
   - term: place
     definition: A location that holds a value, such as a variable, field, element or the referent of a loan.
   - term: plain
-    definition: Derived property of a type whose every bit pattern is a valid value and which has no padding bytes, such as the integer and floating-point types; reinterpreting one plain type as another is checked code.
+    definition: Derived property of a type whose every bit pattern is a valid value and which has no padding bytes, such as the integer types of 8 to 128 bits and the floating-point types; reinterpreting one plain type as another is checked code.
   - term: pragma
     definition: A compiler directive from a fixed list, written `pragma` name arguments.
   - term: prelude

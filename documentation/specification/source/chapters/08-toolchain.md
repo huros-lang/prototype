@@ -95,7 +95,7 @@ huros run --profile release examples/server.huros -- --verbose
 
 ## huros test {#tool-test}
 
-`huros test` compiles the package with its tests, which are functions marked `pragma test`, together with the examples of its documentation, and runs them. On hosted targets each test runs in its own process, so a trap fails one test and the others still run. A test passes when it returns normally, or, if it declares `fails`, when it returns without failure. A documentation example passes when it compiles, runs without a trap, and prints exactly its `output` field when it has one. For a target other than the host, each test executable is run by the target's **runner**: a command line from the `runners` table of the manifest, or else the default that the target's support package records, such as `qemu-riscv64 {executable}` for a RISC-V Linux target or a QEMU system emulator command line for a freestanding target. For freestanding targets a trap ends the run.
+`huros test` compiles the package with its tests, which are functions marked `pragma test`, together with the examples of its documentation, and runs them. On hosted targets each test runs in its own process, so a trap fails one test and the others still run. A test passes when it returns normally, or, if it declares `fails`, when it returns without failure. A documentation example passes when it compiles, runs without a trap, and prints exactly its `output` field when it has one. For a target other than the host, each test executable is run by the target's **runner**: a command line from the `runners` table of the manifest, or else the default that the target's support package records, such as `qemu-riscv64 {executable}` for a RISC-V Linux target or a QEMU system emulator command line for a freestanding target. For a freestanding target, the runner shows what the program writes to the board's serial port: the test passes when that output matches the expected output, after which the runner stops the emulator, and fails when the emulator stops first, when the output differs, or after a time limit of 60 seconds. A trap ends the run.
 
 | Option | Argument | Default | Meaning |
 |---|---|---|---|
@@ -130,7 +130,7 @@ huros test --target thumbv7em-none-eabihf --profile small
 
 | Report | Contents |
 |---|---|
-| `checks` | Every residual run-time check: location, kind (`bounds`, `overflow`, `division`, `shift`, `slice`, `region` or `stack`) and the fact that would have discharged it. |
+| `checks` | Every residual run-time check: location, kind (`bounds`, `overflow`, `division`, `shift`, `slice`, `region`, `stack` or `must`) and the fact that would have discharged it. |
 | `unchecked` | Every unchecked block, unchecked function, foreign declaration and assumption pragma in the package and its dependencies: package, version, file, line, reason or `safety` text, and a SHA-256 hash of each construct. The hash of the whole report for one dependency is the value used by the `audit` field ([Section 8.9](#dependencies){.xref}). |
 | `layout` | The size, alignment and field offsets of every type, for each target compiled. |
 | `timings` | Time spent in each compiler phase. |
@@ -256,6 +256,7 @@ unchecked = "deny"                  # fail if the package contains unchecked cod
 [build]
 unchecked = "allow"                 # "allow" or "deny" unchecked code in this package
 resultregion = 8388608              # bytes for the main thread's result region; 0 disables it
+threadregion = 1048576              # bytes for the result region of each other thread
 compiletimelimit = 100000000        # operations allowed in one compile-time evaluation
 targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-musl"]
 
@@ -289,6 +290,7 @@ lto = "thin"                        # "off", "thin" or "full"
 | `dependencies.NAME.audit` | string, `"sha256:"` and a hash | none | no | Fails the build if the dependency's unchecked report differs from the audited one. |
 | `build.unchecked` | `"allow"` or `"deny"` | `"allow"` | no | Whether this package may contain unchecked code. |
 | `build.resultregion` | integer | 8388608 on hosted targets, 0 on freestanding targets | no | Result region size of the main thread, in bytes. |
+| `build.threadregion` | integer | 1048576 | no | Result region size of each thread created by the `threads` module, in bytes. |
 | `build.compiletimelimit` | integer | 100000000 | no | Operation limit for compile-time evaluation. |
 | `build.targets` | array of target identifiers | the host | no | Targets compiled when `--target` is not given. |
 | `runners.TARGET` | string, a command line | the target support package's runner | no | Command that runs a test executable of TARGET; `{executable}` is replaced by its path. |
@@ -401,6 +403,12 @@ When the lockfile exists and agrees with the manifests, commands use it as is. W
 | `H0412` | Loan of a field of a packed or bits structure. |
 | `H0413`, `H0414` | Missing `move` or `edit` marker. |
 | `H0416` | Value that depends on a loan of a local, or on the loan of a parameter, stored into a place rooted in a parameter or a captured variable. |
+| `H0320` | Structure or enumeration that contains itself by value. |
+| `H0321` | Module-level constant whose value depends on itself. |
+| `H0809` | Kernel parameter of a type that kernels do not accept. |
+| `H0417` | Module-level variable of an anchored type. |
+| `H0418` | Consuming closure passed in `read` or `edit` mode, called without ownership, or coerced to an erased function type. |
+| `H0419` | Move out of a module-level constant. |
 | `H0501`, `H0502` | Read before assignment; constant assigned more than once. |
 | `H0601`, `H0602`, `H0603` | Type not sendable; not shareable; value crossing to a new thread depends on local storage. |
 | `H0701` | Residual check forbidden by `pragma checks`. |
@@ -414,6 +422,7 @@ When the lockfile exists and agrees with the manifests, commands use it as is. W
 | `H0901` | Conformance would need a function from a third module. |
 | `H1001` to `H1007` | Manifest syntax, unknown field, invalid value, unsatisfiable dependency requests, integrity mismatch, missing package while offline, lockfile out of date with `--locked`. |
 | `W0101` | Identifier differs from a reserved word only in letter case. |
+| `W0102` | Identifier that has the form of a sized type name with an invalid width, such as `int1`. |
 | `W0205` | Declaration shadows a prelude name. |
 | `W0302` | Implicit copy larger than 256 bytes. |
 | `W0314` | Unreachable `case`. |

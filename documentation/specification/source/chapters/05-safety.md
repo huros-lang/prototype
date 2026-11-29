@@ -34,7 +34,7 @@ The guarantee does not cover:
 - resource exhaustion, which ends the program with a trap (stack, result region, a trapping allocator) or is reported as an error (a fallible allocator);
 - timing and other side channels.
 
-**Stack exhaustion.** On hosted targets the stack ends in a guard page and the compiler emits stack probes for frames larger than a page, so exhaustion is a trap (`T0006`) at no cost to functions with small frames. On freestanding targets without a guard region, every function with a frame compares the stack pointer with the thread's stack limit on entry and traps if the frame does not fit. `pragma stackcheck off` removes the comparison for one function; it is an unchecked assertion that the stack is large enough and is listed in the audit report. (G1, G2)
+**Stack exhaustion.** On hosted targets with memory protection the stack ends in a guard page and the compiler emits stack probes for frames larger than a page, so exhaustion is a trap (`T0006`) at no cost to functions with small frames. WebAssembly linear memory has no page protection, so on WebAssembly targets, as on freestanding targets without a guard region, every function with a frame compares the stack pointer with the thread's stack limit on entry and traps if the frame does not fit. `pragma stackcheck off` removes the comparison for one function; it is an unchecked assertion that the stack is large enough and is listed in the audit report. (G1, G2)
 
 ## Model overview {#model-overview}
 
@@ -79,7 +79,7 @@ A **[loan]{.ix}** is temporary access to a place. A read loan permits reading; a
 
 The loans of a call are created after all arguments are evaluated, immediately before control enters the callee, and end when it returns unless the result depends on them. Two arguments of one call may not overlap if either is passed in `edit` mode or re-lent; this includes a view coerced from the same value (`H0404`).
 
-**Mutability.** Assigning a place and taking an edit loan of it need a **mutable** place (`H0409`). A local declared with `variable`, an `edit` or `take` parameter, a parameter that received an exclusive value, and a variable captured for editing are mutable, and so are the fields and elements of a mutable place. The referent of an edit loan and the elements of an editview are mutable when the path that reaches the loan or editview starts at a local of the function, whatever its binding, or at one of the mutable parameters and captures above, and goes only through fields, elements, edit loans and editviews. A path through a read loan, a view, a `read`-mode parameter passed by a loan, or a variable captured for reading never gives a mutable place, even when it reaches an edit loan or editview: reading a value that holds an edit loan gives read access only.
+**Mutability.** Assigning a place and taking an edit loan of it need a **mutable** place (`H0409`). A local declared with `variable`, an `edit` or `take` parameter, a parameter that received an exclusive value, and a variable captured for editing are mutable, and so are the fields and elements of a mutable place. The referent of an edit loan and the elements of an editview are mutable when the path that reaches the loan or editview starts at a local of the function, whatever its binding, at a temporary, or at one of the mutable parameters and captures above, and goes only through fields, elements, edit loans and editviews. A path through a read loan, a view, a `read`-mode parameter passed by a loan, or a variable captured for reading never gives a mutable place, even when it reaches an edit loan or editview: reading a value that holds an edit loan gives read access only.
 
 **Roots.** The **[roots]{.ix data-term="root of a place"}** of a place are the locals, parameters and captured variables whose values a write to the place can change. A place that does not go through a loan or an editview has one root: the name it starts from. A place that goes through a loan or an editview v also has as roots the roots of the place of every loan in the anchor set of v ([Section 5.6](#anchors){.xref}). After `constant slot = edit holder`, the place `slot.label` therefore has the roots `slot` and `holder`; in the same way, a `for edit` loop variable, an editview and a loan returned by a function with a `from` clause are rooted in the places they were taken from. Storing a value, and every other change of anchors, applies to all roots of a place (rules R6 and R8).
 
@@ -93,7 +93,7 @@ An **[anchor]{.ix}** is something a value depends on for its validity. Every val
 - a string literal, a module-level constant and a function declared at module level have only the **static** anchor, which is always valid;
 - a value created in a result region has the anchor of that region ([Section 5.7](#result-regions){.xref}).
 
-A type whose values can have anchors other than static is an **anchored** type: loans, views, editviews, `string`, `dynamic` values, function values, and every type with an anchored component. All other types are **unanchored**.
+A type whose values can have anchors other than static is an **anchored** type: loans, views, editviews, `string`, `dynamic` values, function values, a `pointer of T` whose T is anchored, and every type with an anchored component. Every library type that stores values of a type argument, directly or behind pointers or system handles, is anchored exactly when one of its type arguments is anchored, so `collections.list of string` is anchored and `collections.list of integer` is not. All other types are **unanchored**.
 
 The anchors of a value keep it valid: as long as a value is live, every loan in its anchor set is live, and so every place it depends on stays unmodified (for read loans) or unaccessed (for edit loans) and is not destroyed. A value that would be used after one of its anchors ends is rejected at the point of the conflicting action, such as destroying the place (`H0405`) or editing it (`H0402`).
 
@@ -132,9 +132,11 @@ export function integer countwords(string text)
 
 Because `nexttoken` declares `from state.source`, each word depends on `text` and not on the loan of `state`, so the loop may call `nexttoken` again while the previous word is still in use.
 
-**Anchors that flow into edited places.** A function may store a value it receives into a place it edits, as `list.append` does, or into a value with **interior mutability** that it reads, as `memory.cell.store` does. A type has interior mutability when it contains `memory.cell` or one of the atomic and synchronization types of the `atomics` and `sync` modules; these are the only values that can change through a read loan, and the compiler recognizes them structurally. At a call, every root of every place passed in `edit` mode or re-lent, and of every place with interior mutability passed in `read` mode, therefore gains the anchor sets of all argument values and of the callee when it is a closure; calling a closure that captures variables for editing counts as passing those variables in `edit` mode (rule R6). This is conservative and needs no annotation.
+**Anchors that flow into edited places.** A function may store a value it receives into a place it edits, as `list.append` does. At a call, every root of every place passed in `edit` mode or re-lent therefore gains the anchor sets of all argument values and of the callee when it is a closure; calling a closure counts as passing the variables it captures for editing in `edit` mode (rule R6). This is conservative and needs no annotation.
 
-Inside a function, a place rooted in a parameter or a captured variable outlives the function's locals, the loans the call made of its parameters and the region storage the function allocates. A value that depends on a loan of a local or on the loan of a parameter therefore cannot be stored there (`H0416`), and neither can a fresh value (`H0408`). Types through which several owners or endpoints share one value (`memory.shared`, `memory.atomicshared` and the channel endpoints of `sync`) require their contents to be `unanchored`, because a value stored through one owner can be reached through another that the anchors of the first do not constrain. Checked code never stores into a module-level variable ([Section 3.2.6](#binding-declarations){.xref}), and a value given to a thread that may outlive its creator must be `unanchored` ([Section 6.8](#concurrency){.xref}). (G2, G3)
+**Interior mutability.** A type has **interior mutability** when it contains `memory.cell` or one of the atomic and synchronization types of the `atomics` and `sync` modules; these are the only values that can change through a read loan, and the compiler recognizes them structurally. Every one of these types requires its contents to be `unanchored`, and so do the types through which several owners or endpoints share one value (`memory.shared`, `memory.atomicshared` and the channel endpoints of `sync`). A value stored through a read loan therefore never depends on storage other than static storage, whichever closure, field or loan the store goes through, so no anchors flow through read loans and none need to be tracked. A program that needs to keep loans or views in mutable shared state keeps them in a place it edits instead.
+
+Inside a function, a place rooted in a parameter or a captured variable outlives the function's locals, the loans the call made of its parameters and the region storage the function allocates. A value that depends on a loan of a local or on the loan of a parameter therefore cannot be stored there (`H0416`), and neither can a fresh value (`H0408`). Checked code never assigns a module-level variable, and the type of every module-level variable is unanchored ([Section 3.2.6](#binding-declarations){.xref}); a value given to a thread that may outlive its creator must be `unanchored` as well ([Section 6.8](#concurrency){.xref}). (G2, G3)
 
 ## Result regions {#result-regions}
 
@@ -145,7 +147,7 @@ Every thread has a **[result region]{.ix}**: a contiguous block of memory used a
 **Which storage lives how long.** A value created in the region during a statement belongs to an **owner**, a block or statement determined at compile time:
 
 1. If the value is stored, directly or through a call (rule R6), into places whose roots are locals, it belongs to the outermost block that declares one of those roots.
-2. If the value is returned from the function, it belongs to the calling statement in the caller, and rule 1 or 3 applies there.
+2. If the value is returned from the function, or is part of an error reported with `fail`, it belongs to the calling statement in the caller, and rule 1 or 3 applies there.
 3. Otherwise it belongs to the statement that created it.
 
 A region value may not reach a place that has among its roots a parameter, a captured variable, or a local declared outside the innermost loop body in which the value was created (`H0408`). Parameters and captured variables outlive the storage, which is released when the function returns; and without the loop rule, each iteration would leave its storage behind until the loop ended.
@@ -154,7 +156,7 @@ A region value may not reach a place that has among its roots a parameter, a cap
 
 <!-- generate: region-diagram -->
 
-**Sizes.** On hosted targets the main thread's region reserves 8 MiB of address space by default, committed as it is used; the manifest field `build.resultregion` changes it ([Section 8.7](#manifest){.xref}). Threads created by the `threads` module have regions of a size given at creation, 1 MiB by default. On freestanding targets the default size is zero, which disables the region: an operation that would allocate in it is error `H0408` until the manifest gives a size, and the storage is then a static array.
+**Sizes.** On hosted targets the main thread's region reserves 8 MiB of address space by default, committed as it is used; the manifest field `build.resultregion` changes it ([Section 8.7](#manifest){.xref}). WebAssembly cannot reserve address space without committing it, so on WebAssembly targets the region is a block of linear memory of that size, obtained at start-up. Threads created by the `threads` module have regions of 1 MiB by default, which the manifest field `build.threadregion` changes. On freestanding targets the default size is zero, which disables the region: an operation that would allocate in it is error `H0408` until the manifest gives a size, and the storage is then a static array.
 
 **Interrupts and signals.** An interrupt or signal handler that uses the region runs to completion before the interrupted code resumes and releases everything it allocated. If it interrupts an allocation between reading and writing the top, it allocates at the same address and has released that storage before the interrupted allocation completes. The region therefore needs no masking of interrupts.
 
@@ -169,7 +171,7 @@ The checks of this chapter run on the flow IR of each function ([Section 7.3](#i
 - for every local, parameter and captured variable, its **anchor set**, a set whose members are loans, region anchors and symbolic anchors. Each parameter passed by a loan has the symbolic anchor **the loan of the parameter**, which stands for the caller's loan of the argument, and each parameter and captured variable has the symbolic anchor **the contents of** it, which stands for the anchor set of the value the caller provided;
 - the set of **live** loans: a loan is live at a point if some local, parameter or captured variable whose anchor set contains it, directly or through another live loan, is used at that point or later.
 
-Two kinds of use are implicit. Destroying a value whose type, or the type of one of its components, has a cleanup function is a use of the value, because the cleanup function reads it. Every `edit` parameter, every parameter whose type has interior mutability and every variable captured for editing is used at every exit of the function, because the caller continues to use it; a value stored into one of them therefore keeps its loans live until the function returns.
+Two kinds of use are implicit. Destroying a value whose type, or the type of one of its components, has a cleanup function is a use of the value, because the cleanup function reads it. Every `edit` parameter, every parameter that received an exclusive value and every variable captured for editing is used at every exit of the function, because the caller continues to use it; a value stored into one of them therefore keeps its loans live until the function returns.
 
 Liveness is computed backward over the graph and the other components forward, to a fixed point. The rules below must hold at every point; each names the diagnostic for its violation.
 
@@ -180,7 +182,7 @@ Liveness is computed backward over the graph and the other components forward, t
 | R3 Move | A place moved from is full, is not an element, and no live loan overlaps it. Afterwards it is empty. | `H0401`, `H0406`, `H0411` |
 | R4 Lend for reading | The place is full and no live edit loan overlaps it. | `H0403` |
 | R5 Lend for editing | The place is full and mutable, and no live loan overlaps it. | `H0402`, `H0403`, `H0409` |
-| R6 Call | Arguments satisfy R3, R4 or R5 for their modes; no two arguments overlap if either is in `edit` mode, and no edit loan of the call overlaps a loan held by another argument's value. The result's anchors are those given in [Section 5.6](#anchors){.xref}. Every root of each place passed in `edit` mode or re-lent, of each place with interior mutability passed in `read` mode, and of each variable that a called closure captures for editing, gains the anchors of every argument value and of the callee. | `H0404` |
+| R6 Call | Arguments satisfy R3, R4 or R5 for their modes; no two arguments overlap if either is in `edit` mode, and no edit loan of the call overlaps a loan held by another argument's value. The result's anchors are those given in [Section 5.6](#anchors){.xref}. Every root of each place passed in `edit` mode or re-lent, and of each variable that a called closure captures for editing, gains the anchors of every argument value and of the callee. Nothing needs to be recorded for places with interior mutability, whose contents are unanchored ([Section 5.6](#anchors){.xref}). | `H0404` |
 | R7 Return | With a `from` clause, the returned value's anchors are static or covered by the clause; without one, they are static, the caller's region, or the contents of parameters whose types contain a type parameter that occurs in the result type. They never include a loan of a local, including a `take` parameter, nor the loan of a parameter that the clause does not name. | `H0407`, `H0415` |
 | R8 Store | Storing a value into a place, and adding anchors to it by R6, adds the anchors to the anchor set of every root of the place. When a root is a parameter or a captured variable, the anchors may not include a loan of a local or the loan of a parameter, because the place outlives both. | `H0416` |
 | R9 Destroy | When a place is destroyed, no live loan overlaps it. | `H0405` |
@@ -250,7 +252,7 @@ The optimizer may remove further checks, but only checks proved by the rules abo
 | String slice boundary | the offsets are constants within ASCII literals | test that the byte at the offset is not a continuation byte | one load, mask and comparison |
 | `must` | never; the programmer wrote it | test of the variant | one comparison and branch |
 | Region limit | never | compare new top with limit | one comparison and branch per allocation |
-| Stack limit on freestanding targets | never | compare stack pointer with limit | one comparison and branch per function with a frame |
+| Stack limit on freestanding and WebAssembly targets | never | compare stack pointer with limit | one comparison and branch per function with a frame |
 
 Every residual check branches to a cold trap path, so in the common case it costs one predicted-not-taken branch. The checks are visible in three ways:
 
@@ -287,7 +289,7 @@ The following operations are allowed only in an **[unchecked]{.ix}** context, wh
 
 Two declaration pragmas are **unchecked assertions** rather than operations: `pragma assume` and `pragma stackcheck off`. They may appear before any declaration they apply to, and they are audited like unchecked blocks: the audit report lists them with their reasons, and `build.unchecked = "deny"` rejects them.
 
-Reinterpreting the bits of a value is checked when both types are **[plain]{.ix}** and every field of both is visible at the call site. The plain types are the integer and floating-point types, vectors and arrays of plain types, and structures whose fields are plain and whose layout has no padding bytes. The visibility condition keeps checked code from forging a value of a type whose private fields carry an invariant that the type's module relies on. Every bit pattern of a plain type is a valid value and every byte of it is initialized, so `memory.reinterpret of (unsignedinteger32, float32) (1.5)` is checked code. Every other reinterpretation uses the unchecked function `memory.uncheckedreinterpret`, whose obligation is that every byte the result uses comes from an initialized byte of the source and that the result is a valid value of its type, including the loan rules for any storage it refers to ([Section 9.10](#library-memory){.xref}).
+Reinterpreting the bits of a value is checked when both types are **[plain]{.ix}** and every field of both is visible at the call site. The plain types are the integer types of 8, 16, 32, 64 and 128 bits, `integer` and `unsignedinteger`; the floating-point types; vectors and arrays of plain types; structures with the `bits` layout whose fields are integers and booleans; and other structures whose fields are plain and whose layout has no padding bytes. An integer of any other width is not plain, because the bits of its storage beyond its width must agree with its value ([Section 4.2](#primitive-types){.xref}). The visibility condition keeps checked code from forging a value of a type whose private fields carry an invariant that the type's module relies on. Every bit pattern of a plain type is a valid value and every byte of it is initialized, so `memory.reinterpret of (unsignedinteger32, float32) (1.5)` is checked code. Every other reinterpretation uses the unchecked function `memory.uncheckedreinterpret`, whose obligation is that every byte the result uses comes from an initialized byte of the source and that the result is a valid value of its type, including the loan rules for any storage it refers to ([Section 9.10](#library-memory){.xref}).
 
 **Audit surface.** Every unchecked construct is visible to tools:
 
@@ -298,7 +300,7 @@ Reinterpreting the bits of a value is checked when both types are **[plain]{.ix}
 
 **Why the escape exists.** Allocators hand out raw memory, device drivers write to addresses defined by hardware, kernels install interrupt vectors, and every operating system interface is foreign code. A type system cannot verify these from the source, so a language that forbade them could not be used for G4 and G6. Huros confines them to small, named, enumerable regions whose correctness is a stated claim. The standard library is written the same way and is subject to the same report.
 
-A memory-mapped device register. The unchecked block is confined to constructing the register from a documented address; using it is checked code.
+A memory-mapped device register. The unchecked block is confined to constructing the registers from documented addresses; using them is checked code. `openuart` is itself an unchecked function, because a second call would create a second value for the same registers.
 
 ```huros
 import hardware
@@ -307,7 +309,10 @@ export structure Uart
     hardware.register of unsignedinteger32 data
     hardware.register of unsignedinteger32 status
 
-export function Uart openuart()
+documentation
+    The UART0 registers of the board.
+    safety call at most once in the program, so that one Uart refers to the registers
+export unchecked function Uart openuart()
     unchecked "0x4000C000 and 0x4000C018 are the data and status registers of UART0"
         constant dataaddress = pointer of unsignedinteger32.fromaddress(0x4000C000)
         constant statusaddress = pointer of unsignedinteger32.fromaddress(0x4000C018)

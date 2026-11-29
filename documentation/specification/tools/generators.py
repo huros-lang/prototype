@@ -196,6 +196,55 @@ def validate_signature(signature: str, origin: str, expected_name: str | None = 
         raise BuildError(f"{origin}: signature does not conform to the grammar: {error}\n{signature}") from error
 
 
+# The program in which examples of freestanding-only functions run (Section 9.5).
+FREESTANDING_HARNESS = """import diagnostics
+import hardware
+
+function sendbyte(unsignedinteger8 byte)
+    unchecked "0x40004004 and 0x40004000 are the state and data registers of UART0"
+        constant stateaddress = pointer of unsignedinteger32.fromaddress(0x40004004)
+        constant dataaddress = pointer of unsignedinteger32.fromaddress(0x40004000)
+        constant state = hardware.register of unsignedinteger32 (stateaddress)
+        variable data = hardware.register of unsignedinteger32 (dataaddress)
+        while (state.load() & 1) != 0
+            pass
+        data.store(unsignedinteger32(byte))
+
+function report(string text)
+    for byte in text.bytes
+        sendbyte(byte)
+    sendbyte(10)
+
+function example()
+    pass
+
+pragma entry
+pragma linkname "reset"
+function never start()
+    unchecked "0x40004008 is the control register of UART0"
+        constant controladdress = pointer of unsignedinteger32.fromaddress(0x40004008)
+        variable control = hardware.register of unsignedinteger32 (controladdress)
+        control.store(1)
+    example()
+    while true
+        hardware.waitforinterrupt()
+
+pragma traphandler
+function never stop(diagnostics.trapinfo information)
+    report(information.message)
+    while true
+        hardware.waitforinterrupt()
+"""
+
+
+def freestanding_harness(data: dict) -> str:
+    try:
+        parse_source(FREESTANDING_HARNESS)
+    except HurosSyntaxError as error:
+        raise BuildError(f"the freestanding harness does not parse: {error}") from error
+    return raw(highlight.render_block("huros", FREESTANDING_HARNESS.rstrip("\n")))
+
+
 def example_program(module: dict, entry: dict) -> str:
     """
         The complete source an example stands for: the imports, any module-level
@@ -207,6 +256,8 @@ def example_program(module: dict, entry: dict) -> str:
         parts.append(entry["declarations"].rstrip("\n") + "\n")
     if entry.get("example"):
         body = "\n".join("    " + line if line.strip() else line for line in entry["example"].rstrip("\n").split("\n"))
+        if entry.get("harness") == "freestanding":
+            return FREESTANDING_HARNESS.replace("function example()\n    pass\n", f"function example()\n{body}\n")
         parts.append(f"function main()\n{body}\n")
     if len(parts) == 1:
         raise BuildError(f"stdlib {module['name']}.{entry['name']}: entry has neither an example nor declarations")
@@ -349,6 +400,8 @@ def render_function_entry(module: dict, entry: dict, catalog: dict, known: set[s
     else:
         extra = [name for name in dict.fromkeys(entry.get("imports", []) or []) if name != module["name"]]
         label = "Huros statements" + (f"; also imports {', '.join(extra)}" if extra else "")
+        if entry.get("harness") == "freestanding":
+            label = "Huros statements, run in the freestanding harness"
         example = highlight.render_block("huros-fragment", entry["example"].rstrip("\n"), label)
     output = ""
     if entry.get("output"):
@@ -456,6 +509,7 @@ PRODUCERS = {
     "type-property-table": type_property_table,
     "module-overview-table": module_overview_table,
     "library-reference": library_reference,
+    "freestanding-harness": freestanding_harness,
     "runner-table": runner_table,
     "matrix-verbatim": matrix_verbatim,
     "target-status-tables": target_status_tables,

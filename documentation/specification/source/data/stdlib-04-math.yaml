@@ -193,9 +193,9 @@ functions:
     output: |
       3 192
   - name: byteswap
-    signature: export function T byteswap(T value) where T is integral
-    semantics: Reverses the byte order of an integer whose width is a multiple of 8.
-    errors: A width that is not a multiple of 8 is error `H0308`.
+    signature: export function T byteswap(T value) where T is byteintegral
+    semantics: Reverses the byte order of an integer whose width is a whole number of bytes.
+    errors: none
     complexity: constant
     allocation: none
     safety: none

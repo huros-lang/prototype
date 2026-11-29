@@ -78,7 +78,7 @@ functions:
         signature: export function unsignedinteger64 readlittle64(view of unsignedinteger8 bytes, unsignedinteger offset)
       - name: readbig64
         signature: export function unsignedinteger64 readbig64(view of unsignedinteger8 bytes, unsignedinteger offset)
-    errors: "`T0001` when fewer than four bytes follow `offset`."
+    errors: "`T0001` when fewer bytes follow `offset` than the integer's width needs."
     complexity: constant
     allocation: none
     safety: none
@@ -104,7 +104,7 @@ functions:
         signature: export function writebig64(editview of unsignedinteger8 bytes, unsignedinteger offset, unsignedinteger64 value)
       - name: writelittle64
         signature: export function writelittle64(editview of unsignedinteger8 bytes, unsignedinteger offset, unsignedinteger64 value)
-    errors: "`T0001` when fewer than two bytes follow `offset`."
+    errors: "`T0001` when fewer bytes follow `offset` than the integer's width needs."
     complexity: constant
     allocation: none
     safety: none
