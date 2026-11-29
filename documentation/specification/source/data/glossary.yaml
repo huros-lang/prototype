@@ -8,11 +8,11 @@ terms:
   - term: anchored type
     definition: A type whose values can depend on storage other than static storage, such as loans, views, `string` and closures.
   - term: assumption pragma
-    definition: '`pragma assume` or `pragma stackcheck off`: a declaration pragma that asserts a property the compiler cannot check, listed in the audit report like an unchecked block.'
+    definition: '`pragma assume`, `pragma stackcheck off`, or `pragma linkname`, `pragma linkage weak` or `pragma section` on a function, variable or constant defined in Huros: a pragma that asserts a property the compiler cannot check, listed in the audit report like an unchecked block.'
   - term: block
     definition: The lines that follow a block header and are indented exactly four spaces more than it.
   - term: checked program
-    definition: A program none of whose packages, apart from the standard library, contains unchecked code.
+    definition: A program none of whose packages, apart from the standard library, contains an unchecked block, an unchecked function or an assumption pragma.
   - term: closure
     definition: A nested or anonymous function value together with the variables it captures.
   - term: configuration condition

@@ -66,7 +66,7 @@ The semantics of a program never depend on the profile: residual checks, overflo
 
 ## Debug information {#debug-info}
 
-The emitter produces DWARF version 5 for ELF and Mach-O targets, with separate debug files on Apple targets, and CodeView with PDB files for Windows targets in the `msvc` and `gnullvm` environments. WebAssembly targets carry DWARF in custom sections. The information describes source locations, inlined frames, local variables (including loan and view variables as pointers to their referents) and the layout of every type, so standard debuggers can step through Huros code and inspect values. Trap reports use the same information to print backtraces.
+The emitter produces DWARF version 5 for ELF and Mach-O targets, with separate debug files on Apple targets, and CodeView with PDB files for Windows targets in the `msvc` and `gnullvm` environments. The Windows targets in the `gnu` environment and `x86_64-pc-cygwin` carry DWARF version 5 in sections of their executable files, which the GNU debugger reads. WebAssembly targets carry DWARF in custom sections. The information describes source locations, inlined frames, local variables (including loan and view variables as pointers to their referents) and the layout of every type, so standard debuggers can step through Huros code and inspect values. Trap reports use the same information to print backtraces.
 
 ## Link-time optimization {#lto}
 

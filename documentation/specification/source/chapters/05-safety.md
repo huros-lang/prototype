@@ -55,7 +55,7 @@ Huros obtains the guarantee with no garbage collector, no reference counts and n
 
 A **[place]{.ix}** is a location that holds a value: a local variable or parameter, a field of a place, a tuple element of a place, an element of an array, view or editview place, or the referent of a loan. Every value stored in a place is **owned** by that place, and every value has exactly one owner at a time.
 
-Assignment, initialization and argument passing either **copy** or **move** a value. A value of a copyable type ([Section 4.6](#structure-types){.xref}) is copied. A value of any other type is moved, which leaves the source place **empty**. Moving out of a named place is written `move place`; a `return` statement and a temporary need no marker. Omitting a required marker is error `H0413`. Reading an empty place is error `H0401`. A value may not be moved out of an element of an array or view, since that would leave a hole the type cannot describe, nor out of a field of a value whose type has a cleanup function, since the cleanup function would see an incomplete value (`H0411`); `swap`, `replace` and `optional.takevalue` exchange values instead. Moving out of a field of any other structure leaves the structure partially empty: it cannot be used as a whole until the field is assigned again, and only its remaining fields are destroyed.
+Assignment, initialization and argument passing either **copy** or **move** a value. A value of a copyable type ([Section 4.6](#structure-types){.xref}) is copied. A value of any other type is moved, which leaves the source place **empty**. Moving out of a named place is written `move place`; a `return` statement and a temporary need no marker. Omitting a required marker is error `H0413`. Reading an empty place is error `H0401`. A value can be moved only out of a place the function owns: a local, a `take` parameter, a variable a closure captured by ownership, or a field or tuple element of one of these. A place reached through a loan, which includes every `read` and `edit` parameter and every variable captured by a loan, or through a view or an editview, belongs to someone else, so moving out of it is error `H0421`. A value may also not be moved out of an element of an array or view, or out of anything inside an element, since that would leave a hole the type cannot describe, nor out of a field of a value whose type has a cleanup function, since the cleanup function would see an incomplete value (`H0411`). `swap`, `replace` and `optional.takevalue` exchange values in these places instead. Moving out of a field of any other structure leaves the structure partially empty: it cannot be used as a whole until the field is assigned again, and only its remaining fields are destroyed.
 
 A place is **destroyed** when its scope ends, when it is assigned a new value, or when its owner is destroyed. Destroying a value runs the `cleanup` function of its type, if any, and then destroys its fields in reverse declaration order. Local variables are destroyed in reverse order of declaration at the end of their block. Empty places are not destroyed.
 
@@ -150,6 +150,8 @@ Every thread has a **[result region]{.ix}**: a contiguous block of memory used a
 2. If the value is returned from the function, or is part of an error reported with `fail`, it belongs to the calling statement in the caller, and rule 1 or 3 applies there.
 3. Otherwise it belongs to the statement that created it.
 
+A value created in the condition of a `while` or the `until` condition of a `repeat`, including the value that a binding condition binds, counts as created in the loop body: under rule 3 it belongs to the current iteration, not to the whole loop statement, so its storage is released before the condition is evaluated again, and the loop rule below applies to it.
+
 A region value may not reach a place that has among its roots a parameter, a captured variable, or a local declared outside the innermost loop body in which the value was created (`H0408`). Parameters and captured variables outlive the storage, which is released when the function returns; and without the loop rule, each iteration would leave its storage behind until the loop ended.
 
 **Release.** When control enters a block or statement that allocates in the region, the top is recorded as its mark. When control leaves it, the top is reset to that mark, which releases everything allocated during it, with two exceptions. Along a path that returns a fresh value from the function, nothing is released, and the caller releases the storage. A block or statement that contains an allocation belonging to an enclosing block releases nothing; its storage, including temporaries allocated before the value that outlives it, is released when the owner is left. Because the loop rule allows no loop between such an allocation and its owner, the storage kept this way is bounded by the code between them. A function does not move its result to compact the region, so storage that a function allocated before its result is released by the caller together with the result.
@@ -179,7 +181,7 @@ Liveness is computed backward over the graph and the other components forward, t
 |---|---|---|
 | R1 Read | A place that is read is full on every path to the point, and no live edit loan overlaps it except one through which the read is made. | `H0401`, `H0501`, `H0403` |
 | R2 Write | A place that is assigned is mutable, and no live loan overlaps it except one through which the write is made. The old value is destroyed after the new value is computed. | `H0409`, `H0402`, `H0403` |
-| R3 Move | A place moved from is full, is not an element, and no live loan overlaps it. Afterwards it is empty. | `H0401`, `H0406`, `H0411` |
+| R3 Move | A place moved from is full and owned by the function: its path starts at a local, a `take` parameter or a variable captured by ownership, and goes only through fields and tuple elements, never through a loan, a view, an editview, an element or a field of a value with a cleanup function. No live loan overlaps it. Afterwards it is empty. | `H0401`, `H0406`, `H0411`, `H0421` |
 | R4 Lend for reading | The place is full and no live edit loan overlaps it. | `H0403` |
 | R5 Lend for editing | The place is full and mutable, and no live loan overlaps it. | `H0402`, `H0403`, `H0409` |
 | R6 Call | Arguments satisfy R3, R4 or R5 for their modes; no two arguments overlap if either is in `edit` mode, and no edit loan of the call overlaps a loan held by another argument's value. The result's anchors are those given in [Section 5.6](#anchors){.xref}. Every root of each place passed in `edit` mode or re-lent, and of each variable that a called closure captures for editing, gains the anchors of every argument value and of the callee. Nothing needs to be recorded for places with interior mutability, whose contents are unanchored ([Section 5.6](#anchors){.xref}). | `H0404` |
@@ -289,12 +291,12 @@ The following operations are allowed only in an **[unchecked]{.ix}** context, wh
 
 Some declaration pragmas are **unchecked assertions** rather than operations: `pragma assume`, `pragma stackcheck off`, and, on a function or variable defined in Huros, `pragma linkname`, `pragma linkage weak` and `pragma section`. The last three can make a definition replace another symbol at link time, such as a routine of the system library, or place data where the loader treats it specially, so their obligation is that the symbol, its linkage and its section are what the rest of the program and the system expect. They are audited like unchecked blocks: the audit report lists them, and `build.unchecked = "deny"` rejects them. On a `foreign` declaration, `pragma linkname` only names the foreign symbol and is not an assertion.
 
-Reinterpreting the bits of a value is checked when both types are **[plain]{.ix}** and every field of both is visible at the call site. The plain types are the integer types of 8, 16, 32, 64 and 128 bits, `integer` and `unsignedinteger`; the floating-point types; vectors and arrays of plain types; structures with the `bits` layout whose fields are integers and booleans; and other structures whose fields are plain and whose layout has no padding bytes. An integer of any other width is not plain, because the bits of its storage beyond its width must agree with its value ([Section 4.2](#primitive-types){.xref}). The visibility condition keeps checked code from forging a value of a type whose private fields carry an invariant that the type's module relies on. Every bit pattern of a plain type is a valid value and every byte of it is initialized, so `memory.reinterpret of (unsignedinteger32, float32) (1.5)` is checked code. Every other reinterpretation uses the unchecked function `memory.uncheckedreinterpret`, whose obligation is that every byte the result uses comes from an initialized byte of the source and that the result is a valid value of its type, including the loan rules for any storage it refers to ([Section 9.10](#library-memory){.xref}).
+Reinterpreting the bits of a value is checked when both types are **[plain]{.ix}** and every field of both is visible at the call site. The plain types are the integer types of 8, 16, 32, 64 and 128 bits, `integer` and `unsignedinteger`; the floating-point types; vectors and arrays of plain types; structures with the `bits` layout whose fields are integers and booleans; and other structures whose fields are plain and whose layout has no padding bytes. An integer of any other width is not plain, because the bits of its storage beyond its width must agree with its value ([Section 4.2](#primitive-types){.xref}). The visibility condition keeps checked code from forging a value of a type whose private fields carry an invariant that the type's module relies on. It applies wherever checked code turns bytes into values of a plain type: the field types of an `overlay` structure must be fully visible in the module that declares it (`H0322`), and the element type of a `gpu` buffer must be fully visible where the buffer is allocated, uploaded or downloaded (`H0301`). Every bit pattern of a plain type is a valid value and every byte of it is initialized, so `memory.reinterpret of (unsignedinteger32, float32) (1.5)` is checked code. Every other reinterpretation uses the unchecked function `memory.uncheckedreinterpret`, whose obligation is that every byte the result uses comes from an initialized byte of the source and that the result is a valid value of its type, including the loan rules for any storage it refers to ([Section 9.10](#library-memory){.xref}).
 
 **Audit surface.** Every unchecked construct is visible to tools:
 
 - each `unchecked` block states its reason as a string literal, and an `unchecked function` must document its preconditions with a `safety` field (`H0806`);
-- `huros check --report unchecked` lists every unchecked block, unchecked function, foreign declaration and assumption pragma in the package and its dependencies, with the package, file, line, reason and a content hash of each;
+- `huros check --report unchecked` lists every unchecked block, unchecked function, foreign declaration and assumption pragma in the package and its dependencies, with the package, file, line, reason and a content hash of each. The hash covers the construct, the whole function that contains it, and the type declarations of its module, because a reason usually depends on the checked code around it, such as a comparison just before the block or an invariant of private fields;
 - the manifest field `build.unchecked = "deny"` makes every unchecked construct in the package an error (`H0802`);
 - a dependency entry may set `unchecked = "deny"`, which fails the build if the dependency contains unchecked code, or `audit = "sha256:..."`, which fails the build with `H0807` if the dependency's unchecked report no longer matches the recorded hash, so a changed unchecked block in a dependency is never accepted without review.
 
@@ -342,7 +344,7 @@ export function optional of pointer of unsignedinteger8 reserve(edit Bump arena,
     constant end = checked(arena.used + padding + size) else return none
     if end > arena.storage.length
         return none
-    constant offset = arena.used + padding
+    constant offset = integer.convert(arena.used + padding) else return none
     arena.used = end
     unchecked "offset + size is at most storage.length, as checked; no range is given twice"
         return arena.storage.start.offset(offset)
@@ -527,6 +529,52 @@ function main()
 
 ```output
 2
+```
+
+### Moving out of a borrowed value {#example-borrowed-move}
+
+A `read` parameter is a loan of the caller's value, so the callee cannot move anything out of it ([Section 5.4](#ownership){.xref}). Taking the value by ownership makes the move legal and makes the caller give the value up.
+
+```huros-reject
+import memory
+
+structure Holder
+    memory.box of integer content
+
+function steal(Holder holder)
+    ignore(move holder.content)
+```
+
+```diagnostic
+error H0421 in steal.huros at line 7, column 12
+  holder.content cannot be moved, because steal does not own holder
+
+   6 | function steal(Holder holder)
+     |                ^^^^^^^^^^^^^ lent to steal for reading only
+   7 |     ignore(move holder.content)
+     |            ^^^^^^^^^^^^^^^^^^^ moved here
+
+  why: the caller still owns holder, and would read and destroy the box again
+  help: declare the parameter as take Holder holder, so that the caller moves it in
+```
+
+```huros
+import memory
+
+structure Holder
+    memory.box of integer content
+
+function steal(take Holder holder)
+    ignore(move holder.content)
+
+function main()
+    constant holder = Holder(content = memory.box of integer (memory.heap, 1))
+    steal(move holder)
+    print("stolen")
+```
+
+```output
+stolen
 ```
 
 ### Storing through a loan {#example-store-through-loan}

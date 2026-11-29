@@ -18,7 +18,7 @@ runners:
   - label: ubuntu-26.04-arm
     image: Ubuntu 26.04
     architecture: arm64
-    note: Listed. Arm64 Linux runners are free for public repositories and maintained by GitHub since June 2026.
+    note: Listed. Arm64 Linux runners are free for public repositories, and GitHub maintains their images.
   - label: ubuntu-24.04-arm
     image: Ubuntu 24.04
     architecture: arm64
@@ -327,8 +327,8 @@ groups:
     entries:
       - id: wasm32-unknown-unknown
         status: emulated
-        how: Node, with a test harness that supplies the module's imports.
-        basis: Verified.
+        how: Node, which supplies the harness's imported `report` and calls its entry function (Section 6.12).
+        basis: Verified that Node runs WebAssembly modules and supplies their imports from the host side; the harness is part of the Huros test tools.
       - id: wasm32-wasip1
         status: emulated
         how: Wasmtime.
@@ -351,12 +351,12 @@ groups:
         basis: Verified.
       - id: wasm32v1-none
         status: emulated
-        how: Node, with the module restricted to WebAssembly 1.0 features and a harness for imports.
-        basis: Verified.
+        how: Node, with the module restricted to WebAssembly 1.0 features and the same harness as `wasm32-unknown-unknown`.
+        basis: Verified that Node runs WebAssembly 1.0 modules; the harness is part of the Huros test tools.
       - id: wasm64-unknown-unknown
         status: emulated
-        how: Wasmtime with 64-bit memories enabled.
-        basis: Verified that 64-bit memories are part of WebAssembly 3.0, published in September 2025; whether the engine enables them by default is assumed, with an explicit option as the fallback.
+        how: Node, with the same harness as `wasm32-unknown-unknown`.
+        basis: Verified that 64-bit memories are part of WebAssembly 3.0, published in September 2025; that the Node release on the runner enables them by default is assumed, with its experimental option as the fallback.
   - key: linux-other
     title: Linux on other architectures
     intro: |
@@ -624,7 +624,7 @@ groups:
       - id: bpfel-unknown-none
         status: emulated
         how: Programs are loaded into the runner's Linux kernel with its BPF test-run facility, using the runner's administrator access. They run in the kernel's BPF virtual machine, so, like WebAssembly, this target is counted with emulation.
-        basis: Verified that hosted Linux runners grant administrator access and that the kernel provides the facility.
+        basis: Verified that hosted Linux runners grant administrator access and that the kernel provides the facility; that the programs the compiler emits under the model of Section 6.12 pass the kernel's verifier is assumed.
       - id: bpfeb-unknown-none
         status: link
         how: Compiled to BPF object files; there is no linker step for BPF, and loading needs a big-endian kernel.

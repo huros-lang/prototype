@@ -16,7 +16,7 @@ The following terms have fixed meanings in this document.
 - A **[diagnostic]{.ix}** is a message with a code. A code of the form `H` followed by four digits marks an error, which makes the program, the manifest or the command fail; a code of the form `W` followed by four digits marks a warning, which never changes whether a program is accepted.
 - A **[trap]{.ix}** is the defined termination of a program at a specific operation. Trap codes have the form `T` followed by four digits ([Section 6.13](#traps){.xref}).
 - **Implementation-defined** behaviour is behaviour that a conforming implementation chooses and documents. This specification never leaves behaviour undefined.
-- An **[assumption pragma]{.ix}** is `pragma assume`, `pragma stackcheck off`, or `pragma linkname`, `pragma linkage weak` or `pragma section` on a function or variable defined in Huros ([Section 5.11](#unchecked){.xref}).
+- An **[assumption pragma]{.ix}** is `pragma assume`, `pragma stackcheck off`, or `pragma linkname`, `pragma linkage weak` or `pragma section` on a function, variable or constant defined in Huros ([Section 5.11](#unchecked){.xref}).
 - A **[checked program]{.ix}** is a program in which no package contains an `unchecked` block, an `unchecked` function or an assumption pragma, apart from the standard library.
 
 ## Notation {#notation}
@@ -81,7 +81,7 @@ Every design decision in this specification serves at least one goal. The table 
 | ASCII identifiers, case-sensitive, reserved words by exact spelling | G3 | [2.5](#identifiers){.xref} |
 | One keyword, `comment`, for all three comment forms; a trailing comment must have text | G3 | [2.3](#comments){.xref} |
 | Documentation with fixed fields whose examples are compiled and run | G3, G2 | [2.4](#documentation){.xref} |
-| A fixed list of pragmas, none of which weakens the guarantee except the two listed as unchecked assertions | G4, G2 | [3.7](#pragmas){.xref} |
+| A fixed list of pragmas, none of which weakens the guarantee except the assumption pragmas, which the audit report lists as unchecked assertions | G4, G2 | [3.7](#pragmas){.xref} |
 | No mixing of arithmetic and bitwise operators or of `and` and `or`, and no chained comparisons, without parentheses | G3 | [3.5](#precedence){.xref} |
 | Result type before the function name, inferred only for functions that are not exported | G3, G6 | [4.17](#inference){.xref} |
 | Exact-width integers of every width from 1 to 128 bits | G4 | [4.2](#primitive-types){.xref} |

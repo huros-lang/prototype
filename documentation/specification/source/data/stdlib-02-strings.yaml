@@ -8,7 +8,7 @@ description: |
 types:
   text:
     declaration: export structure text of (A = memory.heapallocator) where A is memory.allocator
-    semantics: Owned, growable UTF-8 text. A `text` place is coerced to `string` where a string is expected, and `text` is `equatable`, `ordered`, `hashing.hashable` and `printable` through the same functions as `string`.
+    semantics: Owned, growable UTF-8 text. A `text` place is coerced to `string` where a string is expected, and `text` is `equatable`, `ordered`, `hashing.hashable` and `printable` through functions of this module that take `text` and give the same results as those of `string` for the text it holds.
   parseerror:
     declaration: |
       export enumeration parseerror

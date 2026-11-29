@@ -1,6 +1,6 @@
 name: memory
 layer: freestanding
-availability: every target; `heap`, `fallibleheap` and `pagesource` need a hosted target
+availability: every target; `heap` and `fallibleheap` need a hosted target
 depends: []
 summary: The allocator interface, the system heap, arenas, owned boxes, shared ownership, cells and byte operations.
 description: |

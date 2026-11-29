@@ -14,7 +14,7 @@ types:
     semantics: An open GPU and its driver context. Host only.
   devicebuffer:
     declaration: export structure devicebuffer of T where T is plain
-    semantics: Memory on the device for a number of T values, set to zero bytes when it is allocated, released when the buffer is destroyed. T is plain, so the memory always holds valid values. It holds a read loan of its device, so it cannot outlive the device's driver context. Host only.
+    semantics: Memory on the device for a number of T values, set to zero bytes when it is allocated, released when the buffer is destroyed. T is plain, and every field of T must be visible where a buffer is allocated, uploaded or downloaded (`H0301`), so the memory always holds valid values and no private invariant can be forged. It holds a read loan of its device, so it cannot outlive the device's driver context. Host only.
   kernelmodule:
     declaration: export structure kernelmodule
     semantics: A loaded PTX module. It holds a read loan of its device. Host only.
@@ -25,12 +25,13 @@ types:
           driverunavailable
           outofmemory
           invalidimage
+          toolarge
           launchfailed(integer32 code)
     semantics: Failures reported by the driver.
 functions:
   - name: globalindex
     signature: export function unsignedinteger globalindex()
-    semantics: "The position of the calling thread in the whole launch, counting through all three dimensions. With thread index (tx, ty, tz), block index (bx, by, bz), block dimensions (dx, dy, dz) and grid dimensions (gx, gy, gz), it is ((bz \u00d7 gy + by) \u00d7 gx + bx) \u00d7 dx \u00d7 dy \u00d7 dz + (tz \u00d7 dy + ty) \u00d7 dx + tx, so distinct threads of one launch have distinct global indices; the value fits in the 64 bits of `unsignedinteger` on this target. `threadindex`, `blockindex`, `blockdimension` and `griddimension` return the components as arrays of three `unsignedinteger32` values."
+    semantics: "The position of the calling thread in the whole launch, counting through all three dimensions. With thread index (tx, ty, tz), block index (bx, by, bz), block dimensions (dx, dy, dz) and grid dimensions (gx, gy, gz), it is ((bz \u00d7 gy + by) \u00d7 gx + bx) \u00d7 dx \u00d7 dy \u00d7 dz + (tz \u00d7 dy + ty) \u00d7 dx + tx, so distinct threads of one launch have distinct global indices. The value fits in the 64 bits of `unsignedinteger` on this target because `launch` refuses any launch with more threads than that. `threadindex`, `blockindex`, `blockdimension` and `griddimension` return the components as arrays of three `unsignedinteger32` values."
     related:
       - name: threadindex
         signature: export function array of (unsignedinteger32, 3) threadindex()
@@ -135,8 +136,8 @@ functions:
               print("loaded")
   - name: launch
     signature: export unchecked function launch(read kernelmodule code, string name, array of (unsignedinteger32, 3) grid, array of (unsignedinteger32, 3) block, view of pointer of unsignedinteger8 arguments) fails error
-    semantics: Starts the named kernel with the given grid and block dimensions. Host only.
-    errors: "`launchfailed` with the driver's code."
+    semantics: Starts the named kernel with the given grid and block dimensions. A launch whose grid and block dimensions multiply to more than 2^64 - 1 threads is not started. Host only.
+    errors: "`toolarge` for a launch with more than 2^64 - 1 threads; `launchfailed` with the driver's code."
     complexity: constant for the launch; the kernel runs asynchronously until `synchronize`
     allocation: none
     safety: The kernel exists in the module; `arguments` holds, in order, the addresses of values whose types and layouts match the kernel's parameters exactly; the device memory given to each `outputview` parameter overlaps no memory given to any other parameter of the launch and holds valid values of its element type, as every buffer from `allocatebuffer` does, and is not used by another launch until `synchronize` returns; and every device buffer passed to the kernel stays alive until `synchronize` returns.

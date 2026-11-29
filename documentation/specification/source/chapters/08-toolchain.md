@@ -95,7 +95,7 @@ huros run --profile release examples/server.huros -- --verbose
 
 ## huros test {#tool-test}
 
-`huros test` compiles the package with its tests, which are functions marked `pragma test`, together with the examples of its documentation, and runs them. On hosted targets each test runs in its own process, so a trap fails one test and the others still run. A test passes when it returns normally, or, if it declares `fails`, when it returns without failure. A documentation example passes when it compiles, runs without a trap, and prints exactly its `output` field when it has one. For a target other than the host, each test executable is run by the target's **runner**: a command line from the `runners` table of the manifest, or else the default that the target's support package records, such as `qemu-riscv64 {executable}` for a RISC-V Linux target or a QEMU system emulator command line for the reference board of a freestanding target. On a freestanding target, every test and every documentation example runs in the freestanding harness of [Section 9.5](#library-conventions){.xref}, linked with the support package's start-up code and linker script; for a test, the harness's `example` calls the test function and then reports `passed`. The runner shows what the program writes to the board's serial port. A test passes when that output equals the expected output, which is `passed` for a test, and the runner then stops the emulator; it fails when the emulator stops first, when the output differs, or after a time limit of 60 seconds. A trap makes the trap handler report the trap's message, so the output differs and the test fails.
+`huros test` compiles the package with its tests, which are functions marked `pragma test`, together with the examples of its documentation, and runs them. On hosted targets each test runs in its own process, so a trap fails one test and the others still run. A test passes when it returns normally, or, if it declares `fails`, when it returns without failure. A documentation example passes when it compiles, runs without a trap, and prints exactly its `output` field when it has one. For a target other than the host, each test executable is run by the target's **runner**: a command line from the `runners` table of the manifest, or else the default that the target's support package records, such as `qemu-riscv64 {executable}` for a RISC-V Linux target or a QEMU system emulator command line for the reference board of a freestanding target. On a freestanding target, every test and every documentation example runs in the freestanding harness of [Section 9.5](#library-conventions){.xref}, linked with the support package's start-up code and linker script; for a test, the harness's `example` calls the test function and then reports `passed`. The runner shows what the program writes to the board's serial port. A test passes when that output equals the expected output, which is `passed` for a test, and the runner then stops the emulator; it fails when the emulator stops first, when the output differs, or after a time limit of 60 seconds. A trap makes the trap handler report the trap's message, so the output differs and the test fails. On the WebAssembly targets without a system the runner is Node, which calls the harness's entry function and prints what the harness passes to its imported `report`; on UEFI targets the runner shows the firmware's console; BPF tests follow the model of [Section 6.12](#hardware){.xref}, and their documentation examples are compiled but not run.
 
 | Option | Argument | Default | Meaning |
 |---|---|---|---|
@@ -328,7 +328,7 @@ A dependency is a **[package]{.ix}** in a git repository on any host, or in a lo
 - `branch = "main"` selects the branch head at the time of resolution; the lockfile records the commit, so later builds use the same commit until the dependency is updated.
 - `commit = "..."` selects that commit.
 
-**Resolution.** Resolution reads the manifests of dependencies at their selected revisions, recursively, and selects one version for each repository and compatibility line: the **highest of the minimum versions** requested anywhere in the graph. This selection needs no search and no backtracking, gives the same result on every machine, and never moves to a newer release unless a manifest asks for it. Two compatibility lines of one repository may both appear in a program, under different dependency names. A tag, branch or commit in the root manifest overrides every version request for that repository; a pin in a non-root package is accepted only if no other package requests the same repository (`H1004`). A cycle among packages is error `H0204`.
+**Resolution.** Resolution reads the manifests of dependencies at their selected revisions, recursively, and selects one version for each repository and compatibility line: the **lowest release at or above the highest minimum version** requested anywhere in the graph, so a minimum that is not itself a release selects the next release above it. The lockfile records that highest minimum as `requested`. This selection needs no search and no backtracking, gives the same result on every machine, and never moves to a newer release unless a manifest asks for it. Two compatibility lines of one repository may both appear in a program, under different dependency names. A tag, branch or commit in the root manifest overrides every version request for that repository; a pin in a non-root package is accepted only if no other package requests the same repository (`H1004`). A cycle among packages is error `H0204`.
 
 **Identity.** A package is identified by its repository address, written as a URL with scheme and host in lowercase and a trailing `.git` removed, so that `user@host:path` is identified as `ssh://user@host/path`, together with its directory within the repository and its compatibility line. Integrity does not depend on the transport: the content hash in the lockfile is checked on every fetch, so an address over `http` or `git` is trusted only on the first fetch, before the lockfile records its hash.
 
@@ -351,7 +351,7 @@ name = "textformat"
 source = "git+https://example.org/huros/textformat.git"
 line = "2"
 requested = "2.1"
-selected = "2.3.0"
+selected = "2.1.0"
 commit = "9b8e1f0c2d4a6b8c0e2f4a6c8e0b2d4f6a8c0e2f"
 content = "sha256:5d1e0c2b6f0a9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d"
 dependencies = ["unicodetables 2"]
@@ -361,7 +361,7 @@ name = "unicodetables"
 source = "git+https://example.org/huros/unicodetables.git"
 line = "2"
 requested = "2.0"
-selected = "2.0.1"
+selected = "2.0.0"
 commit = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d"
 content = "sha256:0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
 dependencies = []
@@ -425,7 +425,7 @@ Every code that this specification assigns is listed below. Codes beginning with
 | `H0320` | A structure or enumeration that contains itself by value. |
 | `H0321` | A module-level constant whose value depends on itself. |
 | `H0322` | A field type that the `bits` or `overlay` layout does not allow, or unused bits of a `bits` structure that are not declared. |
-| `H0323` | An entry function whose result type is not `never`, or a trap handler whose signature differs from `function never name(diagnostics.trapinfo information)`. |
+| `H0323` | An entry function whose signature is not the one its target requires, or a trap handler whose signature differs from `function never name(diagnostics.trapinfo information)`. |
 | `H0324` | A parameter default that is not a compile-time constant, or a parameter with a default before one without. |
 | `H0325` | A function without a body outside an interface or a `foreign` declaration. |
 | `H0326` | A second `create` function for one type, or a call of `create` other than through a type call. |
@@ -450,6 +450,7 @@ Every code that this specification assigns is listed below. Codes beginning with
 | `H0418` | A callable used with more access than its call capability allows: a consuming closure called without ownership or coerced to an erased function type, a closure given for a bound that asks for more than its capability, or a generic body that calls or passes a callable beyond its bound. |
 | `H0419` | A move out of a module-level constant. |
 | `H0420` | A `from p.f` clause naming a field that gives mutable access or holds an exclusive value. |
+| `H0421` | A move out of a place the function does not own: through a loan, which includes `read` and `edit` parameters and variables captured by a loan, or through a view or an editview. |
 | `H0501` | A read before assignment. |
 | `H0502` | A constant assigned more than once. |
 | `H0601` | A type that is not sendable where `sendable` is required. |
@@ -464,9 +465,11 @@ Every code that this specification assigns is listed below. Codes beginning with
 | `H0805` | An unchecked block without a reason. |
 | `H0806` | An unchecked function without `safety` documentation. |
 | `H0807` | A dependency whose unchecked code differs from its audited hash. |
-| `H0808` | A freestanding program without a trap handler. |
+| `H0808` | A freestanding program without a trap handler on a target whose program model requires one. |
 | `H0809` | A kernel parameter of a type that kernels do not accept. |
-| `H0810` | A direct call, or a function value outside a vector table, of a function with the `interrupt` or `ptxkernel` calling convention. |
+| `H0810` | A direct call of a function with the `interrupt` or `ptxkernel` calling convention, a use of one as a value other than as the argument of `hardware.handler`, or an argument of `hardware.handler` that is not an interrupt function. |
+| `H0811` | A trap handler whose calls could need more stack than the 1 KiB reserve, or that recurses or calls through a function value. |
+| `H0812` | A BPF program that recurses, calls through a function value, or could use more than 512 bytes of stack. |
 | `H0901` | A conformance that would need a function from a third module. |
 | `H1001` | A manifest or lockfile that is not valid TOML. |
 | `H1002` | An unknown manifest field. |

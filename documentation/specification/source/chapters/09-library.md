@@ -38,6 +38,18 @@ The **prelude** declares the composite type constructors (`view`, `editview`, `a
 
 `contains` has the signature of `find` with result type `boolean`, and `last` that of `first`.
 
+**Operations on pointers.** A `pointer of T` has the following prelude members. All of them except `address` are unchecked, with the obligations of [Section 5.11](#unchecked){.xref}; none allocates, none can be evaluated at compile time, and each costs one instruction or a few.
+
+| Member | Signature | Semantics | Obligation |
+|---|---|---|---|
+| `address` | property `unsignedinteger address` | the address as an integer | none; checked |
+| `load` | `unchecked function T load(pointer of T place) where T is copyable` | a copy of the value at the address | the address is aligned for T and holds a valid, initialized T that no live loan forbids reading |
+| `store` | `unchecked function store(pointer of T place, take T value) where T is type` | writes `value` at the address without destroying what was there | the address is aligned for T, writable, and not reached by a live loan |
+| `volatileload`, `volatilestore` | as `load` and `store` | the same as a volatile access of exactly the width of T, never merged, split or removed | as `load` and `store`; the address may be a device address |
+| `offset` | `unchecked function pointer of T offset(pointer of T place, integer count) where T is type` | the address `count` elements of T further, which may be negative | the result lies within the same allocation, or one element past its end |
+| `fromaddress` | `unchecked function pointer of T fromaddress(unsignedinteger value) where T is type`, called as `pointer of T.fromaddress(value)` | the pointer with that address | `value` is not zero, and is aligned for T when the pointer is used |
+
+
 ## Type properties {#type-properties}
 
 A type followed by a member name gives a property of the type. All of them are evaluated at compile time except the conversion functions, whose arguments may be run-time values.
@@ -136,7 +148,7 @@ A `for` loop over a subject of type `Collection` uses `iterable` (`for x in c`),
 | `byteintegral` | the integer types of 8, 16, 32, 64 and 128 bits, `integer` and `unsignedinteger` | as `integral` |
 | `floatingpoint` | every floating-point type | floating-point literals, the arithmetic operators, comparisons, and the type properties of floating-point types |
 | `numeric` | every integer and floating-point type | integer literals, the arithmetic operators, comparisons, `T.convert` and `T.nearest` |
-| `atomicvalue` | integers of 8 to 64 bits, `integer`, `unsignedinteger`, `boolean` and pointers to unanchored types, and 128-bit integers where `target.hasfeature("atomic128")` holds | copying; the operations of `atomics` |
+| `atomicvalue` | integers of widths 8, 16, 32 and 64, `integer`, `unsignedinteger`, `boolean` and pointers to unanchored types, and 128-bit integers where `target.hasfeature("atomic128")` holds | copying; the operations of `atomics` |
 | `vectorelement` | the lane types of `vector` ([Section 4.14](#vector-types){.xref}) | copying; the operations of `simd` |
 | `registervalue` | the types listed in `hardware` | copying; the operations of `hardware` |
 
@@ -168,7 +180,7 @@ Each module below lists its types, its constants and its functions. A type entry
 
 Functions declared `unchecked function` list their obligations under safety, and may be called only from unchecked code ([Section 5.11](#unchecked){.xref}).
 
-**Examples that need a board or a GPU.** An example of a function that exists only on freestanding targets is labelled as run in the **freestanding harness**: its statements replace the body of `example` in the program below, which is compiled with `build.resultregion = 4096` and run by `huros test` on the reference board of the target ([Section 8.4](#tool-test){.xref}). The program writes its output to the board's serial port through `report`, and the expected output is what appears there. The support package of each freestanding target provides `sendbyte` for its reference board; the listing below is the harness for `thumbv7em-none-eabihf`, whose reference board is the MPS2 board with a Cortex-M4 processor that QEMU provides as `mps2-an386`.
+**Examples that need a board or a GPU.** An example of a function that exists only on freestanding targets is labelled as run in the **freestanding harness**: its statements replace the body of `example` in the program below, which is compiled with `build.resultregion = 4096` and run by `huros test` on the reference board of the target ([Section 8.4](#tool-test){.xref}). The program writes its output to the board's serial port through `report`, and the expected output is what appears there. The support package of each freestanding target provides `sendbyte` for its reference board; the listing below is the harness for `thumbv7em-none-eabihf`, whose reference board is the MPS2 board with a Cortex-M4 processor that QEMU provides as `mps2-an386`. On the targets with their own program model ([Section 6.12](#hardware){.xref}), the support package provides a harness with the same `report` and `example`: on WebAssembly without a system, `report` calls the host's imported `report` and Node calls the entry function `run`; on UEFI, `report` writes to the firmware's console; on BPF, examples are compiled but not run.
 
 <!-- generate: freestanding-harness -->
 

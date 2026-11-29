@@ -20,7 +20,7 @@ types:
     semantics: The memory orderings.
   atomicvalue:
     declaration: export interface atomicvalue of T
-    semantics: A closed interface ([Section 9.4](#standard-interfaces){.xref}), satisfied exactly by integers of 8 to 64 bits, `integer`, `unsignedinteger`, `boolean` and pointers to unanchored types, and by 128-bit integers where `target.hasfeature("atomic128")` holds; every one of them is unanchored.
+    semantics: A closed interface ([Section 9.4](#standard-interfaces){.xref}), satisfied exactly by integers of widths 8, 16, 32 and 64, `integer`, `unsignedinteger`, `boolean` and pointers to unanchored types, and by 128-bit integers where `target.hasfeature("atomic128")` holds; every one of them is unanchored.
 functions:
   - name: create
     signature: export function atomic of T create(T value) where T is atomicvalue

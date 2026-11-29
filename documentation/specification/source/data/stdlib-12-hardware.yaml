@@ -12,6 +12,9 @@ types:
   registervalue:
     declaration: export interface registervalue of T
     semantics: A closed interface ([Section 9.4](#standard-interfaces){.xref}), satisfied exactly by `unsignedinteger8`, `unsignedinteger16`, `unsignedinteger32`, `unsignedinteger64` and structures with `pragma layout bits` of those widths whose fields are integers and booleans, so that every bit pattern a device returns is a valid value.
+  handler:
+    declaration: export structure handler
+    semantics: An entry of an interrupt vector table, holding the address of a function with the `interrupt` calling convention or of the default handler; plain data that a module-level constant can hold ([Section 6.12](#hardware){.xref}).
   interruptstate:
     declaration: export structure interruptstate
     semantics: Whether interrupts were enabled, as returned by `disableinterrupts`.
@@ -157,3 +160,26 @@ functions:
       constant start = hardware.cyclecount()
       constant finish = hardware.cyclecount()
       ignore(finish >= start)
+  - name: create
+    signature: export function handler create(take F routine) where F is take function ()
+    semantics: "The vector table entry for `routine`, written `hardware.handler(name)`. The argument must name a module-level function with the `interrupt` calling convention (`H0810`), and this call is the only way to use such a function as a value. `defaulthandler` gives the entry for interrupts the program does not handle, which calls the trap handler with `T0009` and the message `unexpected interrupt`."
+    related:
+      - name: defaulthandler
+        signature: export function handler defaulthandler()
+    errors: none
+    complexity: evaluated at compile time in a vector table
+    allocation: none
+    safety: none; the vector table that holds the entries is placed with `pragma section`, an assumption pragma
+    imports: [atomics]
+    declarations: |
+      variable atomics.atomic of unsignedinteger32 ticks = atomics.atomic of unsignedinteger32 (0)
+
+      pragma callingconvention interrupt
+      function systemtick()
+          ignore(ticks.add(1, atomics.ordering.relaxed))
+
+      pragma section "vectors"
+      constant array of (hardware.handler, 2) vectors = [
+          hardware.defaulthandler(), hardware.handler(systemtick)
+      ]
+

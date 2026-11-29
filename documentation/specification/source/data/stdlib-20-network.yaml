@@ -57,7 +57,7 @@ functions:
     signature: export function socketaddress localaddress(read tcplistener listener)
     semantics: The address the listener is bound to.
     errors: none
-    complexity: one system call, cached
+    complexity: one system call on every call; nothing is cached
     allocation: none
     safety: none
     example: |
@@ -191,7 +191,7 @@ functions:
     signature: export function socketaddress socketaddressof(read udpsocket socket)
     semantics: The address the socket is bound to.
     errors: none
-    complexity: one system call, cached
+    complexity: one system call on every call; nothing is cached
     allocation: none
     safety: none
     example: |

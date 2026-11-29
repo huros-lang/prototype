@@ -4,7 +4,7 @@ availability: every target
 depends: []
 summary: Elementary functions, rounding, integer bit operations and numeric helpers.
 description: |
-  The library implements every function itself instead of calling the platform's mathematical library, so results are the same on every target. `squareroot`, `fusedmultiplyadd` and the rounding functions are correctly rounded as IEEE 754 requires; the other floating-point functions are accurate to within one unit in the last place. Floating-point functions are generic over `float32` and `float64`, and over `float16` and `bfloat16` through conversion to `float32`.
+  The library implements every function itself instead of calling the platform's mathematical library, so results are the same on every target. `squareroot`, `fusedmultiplyadd` and the rounding functions are correctly rounded as IEEE 754 requires; the other floating-point functions are accurate to within one unit in the last place. Floating-point functions are generic over `float32` and `float64`, over `float16` and `bfloat16` through conversion to `float32`, and over `float128`, whose functions run in software on every target with the same accuracy guarantees.
 constants:
   - name: pi
     declaration: export constant float64 pi = 3.141592653589793
