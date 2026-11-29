@@ -90,7 +90,7 @@ parameter         = [ "take" ] type identifier [ "=" expression ] ;
 source-path       = identifier { "." identifier } ;
 where-clause      = "where" constraint { "," constraint } ;
 constraint        = identifier "is" bound { "and" bound } ;
-bound             = "type" | type ;
+bound             = "type" | [ "take" ] type ;   (* "take" only before a function type *)
 
 structure-declaration = "structure" identifier [ generic-parameters ] [ where-clause ] NEWLINE
                     INDENT member { member } DEDENT ;

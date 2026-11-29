@@ -539,7 +539,7 @@ groups:
   - key: baremetal
     title: Bare-metal, UEFI and eBPF targets
     intro: |
-      Freestanding targets are cross-compiled on `ubuntu-24.04`. Tests run under QEMU full-system emulation on a machine model with the target's processor, using semihosting or a debug exit device to report results, or, for UEFI, with open-source UEFI firmware.
+      Freestanding targets are cross-compiled on `ubuntu-24.04`. Tests run under QEMU full-system emulation on the reference board of each target's support package, a machine model with the target's processor, and report through the board's serial port as Section 8.4 describes; UEFI targets run with open-source UEFI firmware and report on its console.
     entries:
       - id: x86_64-unknown-uefi
         status: emulated
@@ -555,15 +555,15 @@ groups:
         basis: Assumed that a 32-bit firmware build is packaged; fallback is building it from the firmware sources.
       - id: x86_64-unknown-none
         status: emulated
-        how: QEMU with a boot stub and the debug exit device.
+        how: QEMU's standard PC machine with a boot stub, reporting through its serial port.
         basis: Assumed; the harness is part of the Huros test tools.
       - id: aarch64-unknown-none
         status: emulated
-        how: QEMU `virt` machine with semihosting.
+        how: QEMU `virt` machine, reporting through its serial port.
         basis: Verified.
       - id: aarch64-unknown-none-softfloat
         status: emulated
-        how: QEMU `virt` machine with semihosting.
+        how: QEMU `virt` machine, reporting through its serial port.
         basis: Verified.
       - id: thumbv6m-none-eabi
         status: emulated
@@ -755,4 +755,4 @@ groups:
       - id: nvptx64-nvidia-cuda
         status: native
         how: Kernels run on the Tesla T4 of a GPU larger runner with the NVIDIA driver. Without such a runner, the target is compiled only.
-        basis: Verified that GitHub offers T4 runners to organizations on the Team and Enterprise Cloud plans.
+        basis: Verified that GitHub offers T4 runners to organizations on the Team and Enterprise Cloud plans; assumed that the project's organization has such a plan. Fallback is cross-compile and link only.

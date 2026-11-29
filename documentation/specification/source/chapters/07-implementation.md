@@ -83,7 +83,7 @@ Every `huros` executable contains code generators for every supported target, so
 | Apple platforms | the linker of the installed Xcode | the Xcode SDK; Apple's licence allows these SDKs only on Apple hardware, so Apple targets are linked on macOS hosts |
 | BSDs and illumos | LLD | libraries taken from the system's release images |
 | WebAssembly | LLD | the WASI system library for WASI targets; the Emscripten SDK for the Emscripten target; nothing for `unknown` and `none` |
-| Freestanding and UEFI | LLD | none; the program provides start-up code and linker scripts |
+| Freestanding and UEFI | LLD | none; the target support package provides start-up code and a linker script for the target's reference board, which a program can replace ([Section 6.12](#hardware){.xref}) |
 
 Huros code needs no foreign header files, because foreign declarations are written in Huros ([Section 6.10](#ffi){.xref}).
 
@@ -112,7 +112,7 @@ A freestanding program links only the builtins it uses and a trap path that call
 
 ## Reproducible builds {#reproducible-builds}
 
-Given the same sources, lockfile, toolchain version, target and profile, `huros compile` produces bit-identical outputs on any host. The compiler:
+Given the same sources, lockfile, toolchain version, target and profile, `huros compile` produces bit-identical outputs on any host. Apple targets are linked with the system linker and SDK of the installed Xcode ([Section 7.9](#cross-compilation){.xref}), so for them the Xcode version is a further input: their outputs are bit-identical for the same Xcode version, which the build records in its reports. The compiler:
 
 - writes no timestamps, host names or user names into outputs, and uses the `SOURCE_DATE_EPOCH` environment variable where a format requires a date;
 - records source paths in debug information relative to the package root under a fixed prefix;

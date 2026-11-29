@@ -134,3 +134,35 @@ The first attempt of this cycle stopped after the reviewer had only extracted th
 | 23 | Non-blocking | 2.7, A.1 | Invalid sized words were reserved. | Only valid type names and aliases are reserved; other such words are identifiers with warning W0102. |
 
 The strict rebuild passed with every check of the previous cycles, now also validating the freestanding harness and every example against it. The PDF was then submitted to a new reviewer.
+
+## Cycle 4
+
+The first attempt of this cycle stopped partway because of a usage limit; the same reviewer was resumed with the same two files after the limit reset.
+
+**Verdict:** no sign-off, with 9 blocking and 12 non-blocking findings. The reviewer found no invalid sample, no wrong expected output, no em dash, no other language named and no fabricated external claim.
+
+| # | Severity | Location | Finding | Resolution |
+|---|---|---|---|---|
+| 1 | Blocking | 6.5, 6.6 | A generic body could call a consuming or editing closure through loans, running a consuming closure twice. | Function-type bounds state a call capability, `function`, `edit function` or `take function`; closures satisfy only bounds that ask for no more than their own capability, and generic bodies are checked against their bounds (H0418). Library signatures were updated. |
+| 2 | Blocking | 5.6, R7 | `from p.f` dropped the call's loan even for fields holding editviews, so two exclusive views of one element could exist. | `from p.f` is allowed only for fields that give no mutable access; otherwise `from p` is required (H0420). |
+| 3 | Blocking | 9.10, 6.11 | A checked type could satisfy the allocator interface with a wrong `allocate`, and the library's unchecked code would trust it. | All allocator functions are unchecked, a required unchecked function is satisfied only by an unchecked function, and the allocator contract is stated as the implementation's obligation. |
+| 4 | Blocking | 3.7, 5.10.3, 6.10, 6.12 | Link names, weak linkage and sections on Huros definitions could replace system symbols in checked code; interrupt and kernel functions could be called directly; feature functions could escape as values. | These pragmas on definitions are audited assumption pragmas; direct calls and values of interrupt and kernel functions are H0810; feature functions as values follow H0704. |
+| 5 | Blocking | 9.10 | The order of storing and destroying in `cell.store` was unspecified, allowing a double destruction through re-entry. | The old value is moved out, the new one stored, and only then is the old one destroyed. |
+| 6 | Blocking | 6.12, 7.9, 8.2, 8.4, 8.9, 9.5, 11.6.6 | Bare-metal programs had no defined start-up code, linker script or vector table, and test reporting contradicted itself. | Support packages provide start-up code, vector tables and linker scripts for a reference board, with `build.linkerscript` and `build.startup` to replace them; one serial-port protocol for tests and examples, also used by the CI description. |
+| 7 | Blocking | 11.2, B.3 | Several target assumptions were missing from Appendix B. | Appendix B now generates its table of assumed target statuses from the target data, so every one is listed. |
+| 8 | Blocking | 5.3 | An evaluative superlative. | Reworded; the text was searched for other superlatives. |
+| 9 | Blocking | 8.9 | Git addresses were limited to three forms. | Every address form git accepts is allowed, with integrity resting on the content hash. |
+| 10 | Non-blocking | 9.1, 9.2 | `print` on freestanding targets was unspecified. | It is H0207 there. |
+| 11 | Non-blocking | 4.8, 9.6 | Length was a property for sequences and a function for collections. | Collection and text lengths are called as the property `length`. |
+| 12 | Non-blocking | 1.2, R1, 8.13 | Several rules had no code and the catalogue grouped codes. | Every code is listed individually, and codes H0322 to H0327 were added for the rules that lacked one. |
+| 13 | Non-blocking | 7.12, B.1 | Apple outputs depend on the installed Xcode. | The Xcode version is a stated input for Apple targets. |
+| 14 | Non-blocking | 11.6.13 | The GPU target's status depended on the organization's plan without being marked assumed. | Marked assumed with a fallback. |
+| 15 | Non-blocking | 8.10 | The environment omission rule was contradicted by examples. | Default environments are named. |
+| 16 | Non-blocking | 9.10 | The arena's interior mutability was not stated. | Its position is a cell. |
+| 17 | Non-blocking | 6.13, 8.2 | Kernel traps, kernel trap handlers and PTX output were unspecified. | Specified. |
+| 18 | Non-blocking | 6.13 | Reporting a stack overflow needs stack space that was not specified. | Alternate stacks on hosted targets and a reserve below the limit elsewhere. |
+| 19 | Non-blocking | 4.21.3 | Enumeration layout could differ between compilers. | Declared implementation-defined, with the guaranteed representations kept and the figure attributed to the reference compiler. |
+| 20 | Non-blocking | 4.19, 9.4 | Generic code could assume that `equals` and `compare` agree. | Stated that it may not. |
+| 21 | Non-blocking | 9.12 | `simd.sum` admitted non-lane types. | Bound by `vectorelement` as well. |
+
+The strict rebuild passed with every check of the previous cycles. The PDF was then submitted to a new reviewer.

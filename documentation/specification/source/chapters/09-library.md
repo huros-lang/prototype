@@ -4,7 +4,7 @@
 
 The library has three layers. Each module belongs to one layer and may depend only on modules of its own layer or of a lower layer. A program that imports a module its target does not provide is rejected with error `H0207`, so a freestanding build never fails at link time because of a missing operating system. (G4, G6)
 
-- **Core** is always present. It contains the prelude and the compile-time `target` module, both of which every module can use without an import. It uses no operating system and never allocates.
+- **Core** is always present. It contains the prelude and the compile-time `target` module, both of which every module can use without an import. It uses no operating system and never allocates; the exceptions are `print` and `printerror`, which exist only on hosted targets.
 - **Freestanding** modules need only memory and the processor. They are available on every target, including firmware, kernels, UEFI applications, GPU kernels and WebAssembly without a system interface. Functions in them that need an operating system, such as the heap allocator, say so in their entries.
 - **Hosted** modules need an operating system: files, sockets, processes, threads, clocks and standard streams. They are available on every hosted target ([Section 8.8](#target-names){.xref}); on WebAssembly with WASI they are available to the extent the WASI version provides the underlying interfaces, and the remaining functions report `io.error.unsupported`.
 
@@ -168,7 +168,7 @@ Each module below lists its types, its constants and its functions. A type entry
 
 Functions declared `unchecked function` list their obligations under safety, and may be called only from unchecked code ([Section 5.11](#unchecked){.xref}).
 
-**Examples that need a board or a GPU.** An example of a function that exists only on freestanding targets is labelled as run in the **freestanding harness**: its statements replace the body of `example` in the program below, which is compiled for `thumbv7em-none-eabihf` with `build.resultregion = 4096` and run by `huros test` on the emulated MPS2 board with a Cortex-M4 processor that QEMU provides as `mps2-an386`. The program writes its output to the board's first serial port, UART0, through `report`, and the expected output is what appears there ([Section 8.4](#tool-test){.xref}).
+**Examples that need a board or a GPU.** An example of a function that exists only on freestanding targets is labelled as run in the **freestanding harness**: its statements replace the body of `example` in the program below, which is compiled with `build.resultregion = 4096` and run by `huros test` on the reference board of the target ([Section 8.4](#tool-test){.xref}). The program writes its output to the board's serial port through `report`, and the expected output is what appears there. The support package of each freestanding target provides `sendbyte` for its reference board; the listing below is the harness for `thumbv7em-none-eabihf`, whose reference board is the MPS2 board with a Cortex-M4 processor that QEMU provides as `mps2-an386`.
 
 <!-- generate: freestanding-harness -->
 

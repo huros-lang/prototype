@@ -120,7 +120,7 @@ functions:
     output: |
       waiting
   - name: criticalsection
-    signature: export function R criticalsection(take F body) where R is type, F is function R ()
+    signature: export function R criticalsection(take F body) where R is type, F is take function R ()
     semantics: Runs `body` with interrupts disabled and restores the previous state afterwards, including when `body` returns early.
     errors: none
     complexity: the cost of `body` plus two instructions

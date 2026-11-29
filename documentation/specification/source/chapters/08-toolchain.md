@@ -58,7 +58,7 @@ compiled/
             firmware.elf
 ```
 
-Executables are named after the package (after the file for a single-file program), with the conventional extension of the target: `.exe` on Windows, `.wasm` on WebAssembly, `.efi` on UEFI and `.elf` on freestanding targets.
+Executables are named after the package (after the file for a single-file program), with the conventional extension of the target: `.exe` on Windows, `.wasm` on WebAssembly, `.efi` on UEFI and `.elf` on freestanding targets. For `nvptx64-nvidia-cuda` the executable kind is a PTX text file with the extension `.ptx`, which a host program embeds with `embedfile` ([Section 9.20](#library-gpu){.xref}).
 
 | Option | Argument | Default | Meaning |
 |---|---|---|---|
@@ -95,7 +95,7 @@ huros run --profile release examples/server.huros -- --verbose
 
 ## huros test {#tool-test}
 
-`huros test` compiles the package with its tests, which are functions marked `pragma test`, together with the examples of its documentation, and runs them. On hosted targets each test runs in its own process, so a trap fails one test and the others still run. A test passes when it returns normally, or, if it declares `fails`, when it returns without failure. A documentation example passes when it compiles, runs without a trap, and prints exactly its `output` field when it has one. For a target other than the host, each test executable is run by the target's **runner**: a command line from the `runners` table of the manifest, or else the default that the target's support package records, such as `qemu-riscv64 {executable}` for a RISC-V Linux target or a QEMU system emulator command line for a freestanding target. For a freestanding target, the runner shows what the program writes to the board's serial port: the test passes when that output matches the expected output, after which the runner stops the emulator, and fails when the emulator stops first, when the output differs, or after a time limit of 60 seconds. A trap ends the run.
+`huros test` compiles the package with its tests, which are functions marked `pragma test`, together with the examples of its documentation, and runs them. On hosted targets each test runs in its own process, so a trap fails one test and the others still run. A test passes when it returns normally, or, if it declares `fails`, when it returns without failure. A documentation example passes when it compiles, runs without a trap, and prints exactly its `output` field when it has one. For a target other than the host, each test executable is run by the target's **runner**: a command line from the `runners` table of the manifest, or else the default that the target's support package records, such as `qemu-riscv64 {executable}` for a RISC-V Linux target or a QEMU system emulator command line for the reference board of a freestanding target. On a freestanding target, every test and every documentation example runs in the freestanding harness of [Section 9.5](#library-conventions){.xref}, linked with the support package's start-up code and linker script; for a test, the harness's `example` calls the test function and then reports `passed`. The runner shows what the program writes to the board's serial port. A test passes when that output equals the expected output, which is `passed` for a test, and the runner then stops the emulator; it fails when the emulator stops first, when the output differs, or after a time limit of 60 seconds. A trap makes the trap handler report the trap's message, so the output differs and the test fails.
 
 | Option | Argument | Default | Meaning |
 |---|---|---|---|
@@ -257,6 +257,8 @@ unchecked = "deny"                  # fail if the package contains unchecked cod
 unchecked = "allow"                 # "allow" or "deny" unchecked code in this package
 resultregion = 8388608              # bytes for the main thread's result region; 0 disables it
 threadregion = 1048576              # bytes for the result region of each other thread
+linkerscript = "boards/board.ld"    # freestanding targets: memory map of the board
+startup = "default"                 # freestanding targets: "default" or "none"
 compiletimelimit = 100000000        # operations allowed in one compile-time evaluation
 targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-musl"]
 
@@ -279,7 +281,7 @@ lto = "thin"                        # "off", "thin" or "full"
 | `package.huros` | string | `"0.1"` | no | The language version. |
 | `package.private` | array of module paths | empty | no | Modules that other packages cannot import. |
 | `dependencies.NAME` | table | | no | A dependency, imported under NAME. |
-| `dependencies.NAME.git` | string, a URL | | one of `git` or `path` | Repository URL: `https`, `ssh` or `file`. |
+| `dependencies.NAME.git` | string, a git address | | one of `git` or `path` | Any repository address that git accepts: an `https`, `http`, `ssh`, `git` or `file` URL, or the form `user@host:path`. |
 | `dependencies.NAME.version` | string | | with `git`, exactly one of `version`, `tag`, `branch`, `commit` | Minimum version within its compatibility line ([Section 8.9](#dependencies){.xref}). |
 | `dependencies.NAME.tag` | string | | as above | An exact tag. |
 | `dependencies.NAME.branch` | string | | as above | The current head of a branch, pinned in the lockfile. |
@@ -291,6 +293,8 @@ lto = "thin"                        # "off", "thin" or "full"
 | `build.unchecked` | `"allow"` or `"deny"` | `"allow"` | no | Whether this package may contain unchecked code. |
 | `build.resultregion` | integer | 8388608 on hosted targets, 0 on freestanding targets | no | Result region size of the main thread, in bytes. |
 | `build.threadregion` | integer | 1048576 | no | Result region size of each thread created by the `threads` module, in bytes. |
+| `build.linkerscript` | string, a path | the reference board's script from the target support package | no | Linker script for freestanding targets, relative to the source root ([Section 6.12](#hardware){.xref}). |
+| `build.startup` | `"default"` or `"none"` | `"default"` | no | Whether freestanding executables link the support package's start-up code and vector table. |
 | `build.compiletimelimit` | integer | 100000000 | no | Operation limit for compile-time evaluation. |
 | `build.targets` | array of target identifiers | the host | no | Targets compiled when `--target` is not given. |
 | `runners.TARGET` | string, a command line | the target support package's runner | no | Command that runs a test executable of TARGET; `{executable}` is replaced by its path. |
@@ -302,7 +306,7 @@ An unknown field is error `H1002`, so a misspelt setting is never ignored. A man
 
 ## Targets and their names {#target-names}
 
-A **target identifier** names the processor architecture, the vendor, the system and the environment of a compilation target, joined by hyphens: `architecture-vendor-system-environment`. The vendor is omitted for Android (`aarch64-linux-android`), for the WASI targets, whose system is the WASI version (`wasm32-wasip1`, with the environment `threads` in `wasm32-wasip1-threads`), for `wasm32v1-none`, and for the freestanding Arm targets (`thumbv7em-none-eabihf`). The environment is omitted when the system has only one (`aarch64-apple-darwin`). Identifiers are matched exactly; `huros targets` lists all accepted identifiers.
+A **target identifier** names the processor architecture, the vendor, the system and the environment of a compilation target, joined by hyphens: `architecture-vendor-system-environment`. The vendor is omitted for Android (`aarch64-linux-android`), for the WASI targets, whose system is the WASI version (`wasm32-wasip1`, with the environment `threads` in `wasm32-wasip1-threads`), for `wasm32v1-none`, and for the freestanding Arm targets (`thumbv7em-none-eabihf`). The environment is omitted for a system's default environment: when the system has only one (`aarch64-apple-darwin`), for the hard-float default of `aarch64-unknown-none` against `aarch64-unknown-none-softfloat`, and for an Apple device against its simulator (`sim`) and Mac Catalyst (`macabi`) environments. Identifiers are matched exactly; `huros targets` lists all accepted identifiers.
 
 | Component | Values used by the supported targets |
 |---|---|
@@ -326,7 +330,7 @@ A dependency is a **[package]{.ix}** in a git repository on any host, or in a lo
 
 **Resolution.** Resolution reads the manifests of dependencies at their selected revisions, recursively, and selects one version for each repository and compatibility line: the **highest of the minimum versions** requested anywhere in the graph. This selection needs no search and no backtracking, gives the same result on every machine, and never moves to a newer release unless a manifest asks for it. Two compatibility lines of one repository may both appear in a program, under different dependency names. A tag, branch or commit in the root manifest overrides every version request for that repository; a pin in a non-root package is accepted only if no other package requests the same repository (`H1004`). A cycle among packages is error `H0204`.
 
-**Identity.** A package is identified by its repository URL, with scheme and host in lowercase and a trailing `.git` removed, together with its directory within the repository and its compatibility line.
+**Identity.** A package is identified by its repository address, written as a URL with scheme and host in lowercase and a trailing `.git` removed, so that `user@host:path` is identified as `ssh://user@host/path`, together with its directory within the repository and its compatibility line. Integrity does not depend on the transport: the content hash in the lockfile is checked on every fetch, so an address over `http` or `git` is trusted only on the first fetch, before the lockfile records its hash.
 
 **Integrity.** For every package, the lockfile records the commit and a SHA-256 hash of the package's contents, computed over its files sorted by path, each with its path, mode and bytes, excluding the `.git` and `compiled` directories. Every fetch recomputes the hash; a mismatch is error `H1005` and nothing is built. The content hash, not the commit hash alone, is the integrity check, so the guarantee does not depend on the hash algorithm the git host uses.
 
@@ -367,65 +371,115 @@ When the lockfile exists and agrees with the manifests, commands use it as is. W
 
 ## Diagnostic catalogue {#diagnostic-catalogue}
 
+Every code that this specification assigns is listed below. Codes beginning with `H` are errors and codes beginning with `W` are warnings; codes not listed are unassigned.
+
 | Code | Meaning |
 |---|---|
-| `H0001` to `H0024` | Lexical errors: line endings, tabs, indentation, comments, characters, literals, escapes, interpolation, documentation placement, continuation lines. |
-| `H0101` | Unexpected token, or a construct in a position the grammar does not allow. |
-| `H0102`, `H0103`, `H0104` | Mixed `and` and `or`; chained comparisons; mixed bitwise and arithmetic operators. |
-| `H0201` | Unknown name. |
-| `H0203` | Name or module not visible from here. |
-| `H0204` | Cycle between packages. |
-| `H0205` | Duplicate declaration. |
-| `H0206` | Dependency name equal to a standard library module or the package's own name. |
-| `H0207` | Module not available on the compilation target. |
-| `H0301` | Type mismatch. |
-| `H0302` | Conversion with `T(x)` that is not exact; use `convert`, `truncate`, `saturate` or `nearest`. |
-| `H0303`, `H0304` | Result type required for a recursive function; an exported function, interface member or foreign function returns a value without a stated result type, or an exported constant has no type. |
-| `H0305` | `match` does not cover every value. |
-| `H0306`, `H0307` | Failure not handled; value not used. |
-| `H0308` | Interface not satisfied, or satisfied ambiguously. |
-| `H0309` | Literal outside the range of its type. |
-| `H0310` | Type cannot be inferred. |
-| `H0311` | Format specification does not apply to the type. |
+| `H0001` | A carriage return that is not followed by a line feed. |
+| `H0002` | A tab character in indentation. |
+| `H0003` | A block indented by an amount other than four spaces. |
+| `H0004` | A comment or documentation block with an empty body, or a trailing `comment` without text. |
+| `H0005` | A line whose indentation matches no enclosing block. |
+| `H0010` | A malformed numeric literal, including a decimal literal with a leading zero. |
+| `H0011` | A character that is not allowed outside string literals, comments and documentation. |
+| `H0013` | An interpolation hole that is not closed on its line. |
+| `H0014` | A string literal that is not closed on its line. |
+| `H0015` | A closing brace in a string literal without an opening brace. |
+| `H0016` | A control character in a string literal. |
+| `H0017` | An unknown or malformed escape sequence. |
+| `H0018` | An empty interpolation hole. |
+| `H0019` | A malformed format specification or an unknown format word. |
+| `H0020` | Documentation that is not followed by a declaration it can attach to. |
+| `H0021` | A closing bracket without an opening bracket. |
+| `H0022` | A continuation line that is not indented more than the first line of its logical line. |
+| `H0023` | A file that ends inside a bracket or after a continuation operator. |
+| `H0024` | A documentation `parameter` field that names no parameter of the declaration. |
+| `H0101` | An unexpected token; a construct, pragma or import in a position the grammar does not allow; an unknown pragma; or an invalid pragma argument. |
+| `H0102` | `and` and `or` mixed without parentheses. |
+| `H0103` | A chained comparison. |
+| `H0104` | Arithmetic and bitwise operators, or two different bitwise operators, mixed without parentheses. |
+| `H0201` | An unknown name, or a top-level name in a pattern that is not a variant. |
+| `H0203` | A name or module that is not visible from here. |
+| `H0204` | A cycle between packages. |
+| `H0205` | A duplicate declaration. |
+| `H0206` | A dependency name equal to a standard library module or the package's own name. |
+| `H0207` | A module, function or type that is not available on the compilation target. |
+| `H0301` | A type mismatch, including a reinterpretation between types of different sizes or with fields hidden from the caller. |
+| `H0302` | A conversion `T(x)` that is not exact for every value. |
+| `H0303` | A function in a recursive cycle without a stated result type. |
+| `H0304` | An exported function, interface member or foreign function that returns a value without a stated result type, or an exported constant without a type. |
+| `H0305` | A `match` that does not cover every value. |
+| `H0306` | A failure that is not handled. |
+| `H0307` | A value that is not used. |
+| `H0308` | An interface that is not satisfied, or satisfied ambiguously. |
+| `H0309` | A literal outside the range of its type. |
+| `H0310` | A type that cannot be inferred. |
+| `H0311` | A format word that does not apply to the type, or two conflicting format words. |
 | `H0312` | Integer vector arithmetic outside `wrapping` or `saturating`. |
-| `H0313` | Feature name that the compilation target does not define. |
-| `H0314` | Module-level constant or compile-time result whose type has interior mutability or contains an exclusive value. |
-| `H0315` | Compile-time argument outside the range the function allows. |
-| `H0316`, `H0317`, `H0318` | Not evaluable at compile time; compile-time limit exceeded; trap during compile-time evaluation. |
-| `H0401` | Use of a moved value. |
-| `H0402`, `H0403` | Access conflicting with a live read loan; access conflicting with a live edit loan. |
-| `H0404` | Overlapping arguments in one call where one is edited. |
-| `H0405`, `H0406` | Place destroyed or moved while a loan of it is live. |
-| `H0407`, `H0415` | Returned value depends on a local; returned value not covered by the `from` clause. |
-| `H0408` | Value in a result region would outlive its owner: it reaches a place rooted in a parameter, a captured variable or a local outside the loop body that created it; or the region is disabled. |
-| `H0409` | Assignment or edit of an immutable place. |
-| `H0410`, `H0411` | Value moved in an earlier loop iteration; move out of an element. |
-| `H0412` | Loan of a field of a packed or bits structure. |
-| `H0413`, `H0414` | Missing `move` or `edit` marker. |
-| `H0416` | Value that depends on a loan of a local, or on the loan of a parameter, stored into a place rooted in a parameter or a captured variable. |
-| `H0320` | Structure or enumeration that contains itself by value. |
-| `H0321` | Module-level constant whose value depends on itself. |
-| `H0809` | Kernel parameter of a type that kernels do not accept. |
-| `H0417` | Module-level variable of an anchored type. |
-| `H0418` | Consuming closure passed in `read` or `edit` mode, called without ownership, or coerced to an erased function type. |
-| `H0419` | Move out of a module-level constant. |
-| `H0501`, `H0502` | Read before assignment; constant assigned more than once. |
-| `H0601`, `H0602`, `H0603` | Type not sendable; not shareable; value crossing to a new thread depends on local storage. |
-| `H0701` | Residual check forbidden by `pragma checks`. |
-| `H0704` | Call of a `targetfeature` function without a matching feature test. |
-| `H0801`, `H0802` | Unchecked operation outside an unchecked context; unchecked code denied by policy. |
-| `H0803` | Type not allowed in a foreign signature. |
-| `H0804` | Body of a `naked` function is not a single unchecked block of assembly. |
-| `H0805`, `H0806` | Unchecked block without a reason; unchecked function without `safety` documentation. |
-| `H0807` | Dependency's unchecked code differs from its audited hash. |
-| `H0808` | Freestanding program without a trap handler. |
-| `H0901` | Conformance would need a function from a third module. |
-| `H1001` to `H1007` | Manifest syntax, unknown field, invalid value, unsatisfiable dependency requests, integrity mismatch, missing package while offline, lockfile out of date with `--locked`. |
-| `W0101` | Identifier differs from a reserved word only in letter case. |
-| `W0102` | Identifier that has the form of a sized type name with an invalid width, such as `int1`. |
-| `W0205` | Declaration shadows a prelude name. |
-| `W0302` | Implicit copy larger than 256 bytes. |
-| `W0314` | Unreachable `case`. |
-| `W0901` | Use of a deprecated declaration. |
+| `H0313` | A feature name that the compilation target does not define. |
+| `H0314` | A module-level constant or compile-time result whose type has interior mutability or contains an exclusive value. |
+| `H0315` | A compile-time argument outside the range the function allows. |
+| `H0316` | An expression that cannot be evaluated at compile time where that is required. |
+| `H0317` | A compile-time evaluation that exceeds its operation limit. |
+| `H0318` | A trap during compile-time evaluation. |
+| `H0320` | A structure or enumeration that contains itself by value. |
+| `H0321` | A module-level constant whose value depends on itself. |
+| `H0322` | A field type that the `bits` or `overlay` layout does not allow, or unused bits of a `bits` structure that are not declared. |
+| `H0323` | An entry function whose result type is not `never`, or a trap handler whose signature differs from `function never name(diagnostics.trapinfo information)`. |
+| `H0324` | A parameter default that is not a compile-time constant, or a parameter with a default before one without. |
+| `H0325` | A function without a body outside an interface or a `foreign` declaration. |
+| `H0326` | A second `create` function for one type, or a call of `create` other than through a type call. |
+| `H0327` | `dynamic of I` or `editdynamic of I` for an interface that cannot be used dynamically. |
+| `H0401` | A read or move of a place that is empty because its value was moved. |
+| `H0402` | An access that conflicts with a live read loan. |
+| `H0403` | An access that conflicts with a live edit loan. |
+| `H0404` | Overlapping arguments of one call where one is passed in `edit` mode or re-lent. |
+| `H0405` | A place destroyed while a loan of it is live. |
+| `H0406` | A place moved while a loan of it is live. |
+| `H0407` | A returned value that depends on a local. |
+| `H0408` | A value in the result region that would outlive its owner, by reaching a place rooted in a parameter, a captured variable or a local outside the loop body that created it; or an allocation when the region is disabled. |
+| `H0409` | An assignment or edit loan of a place that is not mutable. |
+| `H0410` | A value moved in an earlier loop iteration and not assigned again. |
+| `H0411` | A move out of an element, or out of a field of a value whose type has a cleanup function. |
+| `H0412` | A loan of a field of a `packed` or `bits` structure. |
+| `H0413` | A missing `move` marker. |
+| `H0414` | A missing `edit` marker. |
+| `H0415` | A returned value or error not covered by the `from` clause, or a fresh value returned from a function that has one. |
+| `H0416` | A value that depends on a loan of a local, or on the loan of a parameter, stored into a place rooted in a parameter or a captured variable. |
+| `H0417` | A module-level variable of an anchored type. |
+| `H0418` | A callable used with more access than its call capability allows: a consuming closure called without ownership or coerced to an erased function type, a closure given for a bound that asks for more than its capability, or a generic body that calls or passes a callable beyond its bound. |
+| `H0419` | A move out of a module-level constant. |
+| `H0420` | A `from p.f` clause naming a field that gives mutable access or holds an exclusive value. |
+| `H0501` | A read before assignment. |
+| `H0502` | A constant assigned more than once. |
+| `H0601` | A type that is not sendable where `sendable` is required. |
+| `H0602` | A type that is not shareable where `shareable` is required. |
+| `H0603` | A value that may outlive its thread's locals, such as a task given to `threads.spawn`, that depends on local storage. |
+| `H0701` | A residual check that `pragma checks` forbids. |
+| `H0704` | A call or function value of a `targetfeature` function without a matching feature test. |
+| `H0801` | An unchecked operation outside an unchecked context. |
+| `H0802` | Unchecked code or an assumption pragma in a package whose policy denies it. |
+| `H0803` | A type not allowed in a foreign signature. |
+| `H0804` | A `naked` function whose body is not a single unchecked block of assembly. |
+| `H0805` | An unchecked block without a reason. |
+| `H0806` | An unchecked function without `safety` documentation. |
+| `H0807` | A dependency whose unchecked code differs from its audited hash. |
+| `H0808` | A freestanding program without a trap handler. |
+| `H0809` | A kernel parameter of a type that kernels do not accept. |
+| `H0810` | A direct call, or a function value outside a vector table, of a function with the `interrupt` or `ptxkernel` calling convention. |
+| `H0901` | A conformance that would need a function from a third module. |
+| `H1001` | A manifest or lockfile that is not valid TOML. |
+| `H1002` | An unknown manifest field. |
+| `H1003` | An invalid value in a manifest field. |
+| `H1004` | Dependency requests that cannot be satisfied together. |
+| `H1005` | A fetched package whose content hash differs from the lockfile. |
+| `H1006` | A package missing from the cache and the `vendor` folder while offline. |
+| `H1007` | A lockfile that would change when `--locked` is given. |
+| `W0101` | An identifier that differs from a reserved word only in letter case. |
+| `W0102` | An identifier that has the form of a sized type name with an invalid width, such as `int1`. |
+| `W0205` | A declaration that shadows a prelude name. |
+| `W0302` | An implicit copy larger than 256 bytes. |
+| `W0314` | An unreachable `case`. |
+| `W0901` | A use of a deprecated declaration. |
 
 Every diagnostic is printed in the same format: the severity, the code, the file, line and column; the message; the relevant source lines with markers under the spans involved and a short label for each; and, where useful, a `why` line and a `help` line, as in [Section 5.12](#safety-examples){.xref}.

@@ -42,7 +42,7 @@ Huros obtains the guarantee with no garbage collector, no reference counts and n
 
 | Mechanism | Problem it solves | Conventional approach and why it was rejected |
 |---|---|---|
-| **Access modes** `read`, `edit`, `take`, with `edit` and `move` written at the call site ([Section 5.5](#loans){.xref}) | Stating whether a function may modify or keep what it is given | Reference types with lifetime parameters make every signature that relates two references carry abstract lifetime names, the largest learning cost of static memory safety (G3). Reference counting pays for every copy and cannot express exclusive access (G1). |
+| **Access modes** `read`, `edit`, `take`, with `edit` and `move` written at the call site ([Section 5.5](#loans){.xref}) | Stating whether a function may modify or keep what it is given | Reference types with lifetime parameters make every signature that relates two references carry abstract lifetime names, which every writer and reader of such a signature must learn (G3). Reference counting pays for every copy and cannot express exclusive access (G1). |
 | **Anchors** and the `from` clause, which names parameters ([Section 5.6](#anchors){.xref}) | Functions that return views and loans into their arguments | Lifetime variables are rejected as above; forbidding returned views forces copies (G1). Naming a parameter that already exists adds no new concept. |
 | **One anchor per structure value** | Parsers, cursors and other structures that hold views | Types parameterized by lifetimes are precise but add a second level of annotation. Huros accepts a small loss of precision: a structure holding views from two sources lives as long as the shorter-lived source. |
 | **Result regions** ([Section 5.7](#result-regions){.xref}) | Returning text and arrays whose size is known only at run time | A heap allocation per result violates G1; caller-provided buffers force two-pass interfaces (G3); fixed-capacity results truncate or fail. |
@@ -100,7 +100,7 @@ The anchors of a value keep it valid: as long as a value is live, every loan in 
 **The `from` clause.** A function whose result type is anchored states where the result comes from.
 
 - `from p` means the result may refer into the argument for parameter p, or to anything the argument refers to. At a call, the result's anchor set is the argument's own anchor set, together with the call's loan of the argument when the argument is passed by a loan ([Section 5.5](#loans){.xref}).
-- `from p.f` names a field of a parameter that holds a view or loan. The result may refer to what that field refers to, but not into the parameter itself. At a call, the result's anchor set is the anchor set of the argument, without the loan of the argument.
+- `from p.f` names a field of a parameter that holds a view or a read loan. The result may refer to what that field refers to, but not into the parameter itself. At a call, the result's anchor set is the anchor set of the argument, without the loan of the argument. Because the call's loan is dropped, the field must give no mutable access: its type is a `string`, a view, a read loan, a `dynamic` value, an erased function value, or a structure, tuple or optional of these. For a field that holds an editview, an edit loan or any other exclusive value, `from p` is written instead, so the result keeps the call's loan of the argument (`H0420`).
 - Several sources are separated by commas, and the result's anchor set is their union.
 - When p is a `take` parameter, `from p` means that the result may contain the value of p or parts of it, as a constructor that stores its argument does, and the result's anchor set is the anchor set of that value. A view into p's own storage is still a loan of a local of the function and is rejected (`H0407`).
 - Without a `from` clause, the result's anchor set contains the static anchor; the region of the calling statement, when the result is **fresh**, that is, created in the result region during the call; and, for each type parameter that occurs in the result type, the anchor sets of the arguments whose parameter types contain that type parameter. The last part lets a generic function such as `collections.list.pop` return an element that carries the anchors of the elements the container held, without depending on the loan of the container. A function with a `from` clause cannot return a fresh value, so the caller never mistakes region storage for storage that lives as long as an argument.
@@ -177,7 +177,7 @@ Liveness is computed backward over the graph and the other components forward, t
 
 | Rule | Condition | Diagnostic |
 |---|---|---|
-| R1 Read | A place that is read is full on every path to the point, and no live edit loan overlaps it except one through which the read is made. | `H0501`, `H0403` |
+| R1 Read | A place that is read is full on every path to the point, and no live edit loan overlaps it except one through which the read is made. | `H0401`, `H0501`, `H0403` |
 | R2 Write | A place that is assigned is mutable, and no live loan overlaps it except one through which the write is made. The old value is destroyed after the new value is computed. | `H0409`, `H0402`, `H0403` |
 | R3 Move | A place moved from is full, is not an element, and no live loan overlaps it. Afterwards it is empty. | `H0401`, `H0406`, `H0411` |
 | R4 Lend for reading | The place is full and no live edit loan overlaps it. | `H0403` |
@@ -269,7 +269,7 @@ A programmer who needs exactly the machine code an expert would write has, in or
 3. `simd` vectors, atomics and the `hardware` module, which are checked interfaces to machine features;
 4. an `unchecked` block that states why an access is in range, using `uncheckedelement` or pointer operations. The guarantee then rests on that stated reason, which the audit report lists.
 
-No hardware capability is unavailable: inline assembly, arbitrary memory layouts, volatile access, calling conventions and linkage control are all reachable, the last three in checked code. (G1, G2, G4)
+No hardware capability is unavailable: inline assembly, arbitrary memory layouts, volatile access, calling conventions, symbol names, linkage and section placement are all reachable. Volatile access and calling conventions are reachable in checked code; symbol names, weak linkage and section placement of Huros definitions are audited assumption pragmas ([Section 5.11](#unchecked){.xref}), because a symbol can replace another at link time. (G1, G2, G4)
 
 ## Unchecked code {#unchecked}
 
@@ -287,7 +287,7 @@ The following operations are allowed only in an **[unchecked]{.ix}** context, wh
 | Assigning a module-level variable, lending it for editing, moving out of it, or using one whose type is not shareable | No other use of the variable, by another thread, by an interrupt or signal handler, or through a loan that is still live, overlaps or runs concurrently with this one. |
 | Calling a `targetfeature` function without a matching feature test | The processor supports the features. |
 
-Two declaration pragmas are **unchecked assertions** rather than operations: `pragma assume` and `pragma stackcheck off`. They may appear before any declaration they apply to, and they are audited like unchecked blocks: the audit report lists them with their reasons, and `build.unchecked = "deny"` rejects them.
+Some declaration pragmas are **unchecked assertions** rather than operations: `pragma assume`, `pragma stackcheck off`, and, on a function or variable defined in Huros, `pragma linkname`, `pragma linkage weak` and `pragma section`. The last three can make a definition replace another symbol at link time, such as a routine of the system library, or place data where the loader treats it specially, so their obligation is that the symbol, its linkage and its section are what the rest of the program and the system expect. They are audited like unchecked blocks: the audit report lists them, and `build.unchecked = "deny"` rejects them. On a `foreign` declaration, `pragma linkname` only names the foreign symbol and is not an assertion.
 
 Reinterpreting the bits of a value is checked when both types are **[plain]{.ix}** and every field of both is visible at the call site. The plain types are the integer types of 8, 16, 32, 64 and 128 bits, `integer` and `unsignedinteger`; the floating-point types; vectors and arrays of plain types; structures with the `bits` layout whose fields are integers and booleans; and other structures whose fields are plain and whose layout has no padding bytes. An integer of any other width is not plain, because the bits of its storage beyond its width must agree with its value ([Section 4.2](#primitive-types){.xref}). The visibility condition keeps checked code from forging a value of a type whose private fields carry an invariant that the type's module relies on. Every bit pattern of a plain type is a valid value and every byte of it is initialized, so `memory.reinterpret of (unsignedinteger32, float32) (1.5)` is checked code. Every other reinterpretation uses the unchecked function `memory.uncheckedreinterpret`, whose obligation is that every byte the result uses comes from an initialized byte of the source and that the result is a valid value of its type, including the loan rules for any storage it refers to ([Section 9.10](#library-memory){.xref}).
 
@@ -348,14 +348,13 @@ export function optional of pointer of unsignedinteger8 reserve(edit Bump arena,
         return arena.storage.start.offset(offset)
 ```
 
-The entry point of a bare-metal program, with the trap handler that every freestanding program declares ([Section 6.12](#hardware){.xref}). No startup code is generated; neither function returns.
+The entry point of a bare-metal program, which the start-up code of the target's support package calls, with the trap handler that every freestanding program declares ([Section 6.12](#hardware){.xref}). Neither function returns.
 
 ```huros
 import diagnostics
 import hardware
 
 pragma entry
-pragma linkname "reset"
 function never reset()
     hardware.enableinterrupts()
     while true
@@ -414,7 +413,7 @@ function main()
             additions.append(score)
     for addition in additions
         scores.append(addition)
-    print("{scores.length()} scores")
+    print("{scores.length} scores")
 ```
 
 ```output

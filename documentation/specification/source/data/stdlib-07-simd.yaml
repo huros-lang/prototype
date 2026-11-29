@@ -49,7 +49,7 @@ functions:
     output: |
       2.0
   - name: sum
-    signature: export function T sum(vector of (T, N) lanes) where T is floatingpoint, N is unsignedinteger
+    signature: export function T sum(vector of (T, N) lanes) where T is floatingpoint and vectorelement, N is unsignedinteger
     semantics: The sum of the lanes, added pairwise in a fixed order so the result is the same on every target. `wrappingsum` sums integer lanes modulo 2 to the width.
     errors: none
     complexity: O(log N)

@@ -49,7 +49,7 @@ A **parameter** is an optional mode, a type, a name and an optional default valu
 | edit | `edit` | Exclusive access for the duration of the call. The callee may modify the argument in place but cannot keep it. |
 | take | `take` | Ownership moves to the callee. |
 
-A default value must be a compile-time constant. Parameters with defaults follow all parameters without defaults.
+A default value must be a compile-time constant, and parameters with defaults follow all parameters without defaults (`H0324`).
 
 The clauses after the parameter list are optional and appear in this order:
 
@@ -82,7 +82,7 @@ function T largest(view of T values) fails ParseError where T is ordered and cop
 
 A function declared `unchecked function` may be called only inside an `unchecked` block, because its caller must meet preconditions the compiler cannot check ([Section 5.11](#unchecked){.xref}). Its body is checked like any other body, so its own unchecked operations also need `unchecked` blocks.
 
-A function without a body is allowed only as a required member of an interface and in a `foreign` declaration.
+A function without a body is allowed only as a required member of an interface and in a `foreign` declaration (`H0325`).
 
 **Anonymous functions** are expressions of the form `function`, an optional result type, a parameter list and a single expression. Parameter types may be omitted when the expected function type supplies them.
 
@@ -312,9 +312,9 @@ Literals, names, parenthesized expressions, tuple literals such as `(count, name
 
 ### Calls and construction {#calls}
 
-A call lists positional arguments, then named arguments of the form `name = value`. Arguments are evaluated from left to right. Loans for `read` and `edit` arguments are created after all argument values have been computed, immediately before control enters the callee, so `items.append(items.length())` is accepted ([Section 5.5](#loans){.xref}).
+A call lists positional arguments, then named arguments of the form `name = value`. Arguments are evaluated from left to right. Loans for `read` and `edit` arguments are created after all argument values have been computed, immediately before control enters the callee, so `items.append(items.length)` is accepted ([Section 5.5](#loans){.xref}).
 
-A call of the form `x.f(arguments)` calls `f(x, arguments)`. The name `f` is looked up first among the functions of the module that declares the type of `x`, then among the names in scope. The receiver `x` is passed in the mode of the first parameter of `f` without a marker. This, a temporary passed to an `edit` parameter ([Section 3.4.3](#access-markers){.xref}), and the place operands of `assembly` ([Section 6.12](#hardware){.xref}) are the only places where a mode is not written. (G3)
+A function named `length` whose only parameter is a read loan of a collection is called as a property, `c.length`, without parentheses, the same way as the length of arrays, views and strings; it is the only function called this way. A call of the form `x.f(arguments)` calls `f(x, arguments)`. The name `f` is looked up first among the functions of the module that declares the type of `x`, then among the names in scope. The receiver `x` is passed in the mode of the first parameter of `f` without a marker. This, a temporary passed to an `edit` parameter ([Section 3.4.3](#access-markers){.xref}), and the place operands of `assembly` ([Section 6.12](#hardware){.xref}) are the only places where a mode is not written. (G3)
 
 A **[type call]{.ix}** constructs a value: `Point(x = 1.0, y = 2.0)` builds a structure, and a type whose module declares an exported function named `create` returning that type is constructed by that function, as in `list of integer (memory.heap)`. Trailing type arguments that are omitted are inferred from the arguments.
 
@@ -413,8 +413,8 @@ A pragma in a position its scope does not allow, an unknown pragma name, or an i
 | `representation` | enumeration | an integer type name | Fixes the discriminant type; a payload-free enumeration then has the representation of that integer. |
 | `callingconvention` | function, foreign function | `huros`, `system`, `sysv64`, `win64`, `aapcs`, `aapcsvfp`, `stdcall`, `fastcall`, `vectorcall`, `interrupt` or `ptxkernel` | Selects the calling convention ([Section 6.10](#ffi){.xref}). |
 | `naked` | function | none | Emits no prologue or epilogue. The body must be one `unchecked` block holding only `assembly` forms (`H0804`). |
-| `entry` | function | none | The program entry of a freestanding executable. No startup code is emitted; the result type must be `never`. |
-| `traphandler` | function | none | The function a freestanding program runs on a trap ([Section 6.13](#traps){.xref}). |
+| `entry` | function | none | The program entry of a freestanding executable; the result type must be `never` (`H0323`). |
+| `traphandler` | function | none | The function a freestanding program runs on a trap, with the signature `function never name(diagnostics.trapinfo information)` (`H0323`; [Section 6.13](#traps){.xref}). |
 | `stackcheck` | function | `on` or `off` | Controls the stack limit comparison on targets without guard pages; `off` is an unchecked assertion listed in the audit report. |
 | `test` | function | none | Registers a test for `huros test`; the function is omitted from other builds. |
 | `when` | any declaration | a configuration condition | Includes the declaration only when the condition holds ([Section 6.7](#compile-time){.xref}). |
@@ -427,4 +427,4 @@ A pragma in a position its scope does not allow, an unknown pragma name, or an i
 | `unroll` | block of a loop body | a count, `full` or `never` | Loop unrolling request. |
 | `vectorize` | block of a loop body | `on` or `off` | Loop vectorization request; never changes results. |
 
-The pragmas fall into three groups. `checks`, `inline`, `cold`, `optimize`, `targetfeature`, `linkname`, `linkage`, `section`, `callingconvention`, `deprecated`, `library`, `likely`, `unlikely`, `unroll` and `vectorize` never change what a checked program computes: they affect code generation, symbols or diagnostics, or make the compiler reject more programs. `module`, `when`, `test`, `layout`, `alignment`, `representation`, `threadlocal`, `floatingpoint`, `naked`, `entry`, `traphandler` and `variadic` are part of the meaning of the program and are specified with the constructs they affect; none of them weakens the memory safety guarantee. `assume` and `stackcheck off` are unchecked assertions and are listed in the audit report. (G1, G2, G4)
+The pragmas fall into three groups. `checks`, `inline`, `cold`, `optimize`, `targetfeature`, `callingconvention`, `deprecated`, `library`, `likely`, `unlikely`, `unroll` and `vectorize`, together with `linkname` on a foreign declaration and `linkage internal` or `external`, never change what a checked program computes: they affect code generation, symbols or diagnostics, or make the compiler reject more programs. `module`, `when`, `test`, `layout`, `alignment`, `representation`, `threadlocal`, `floatingpoint`, `naked`, `entry`, `traphandler` and `variadic` are part of the meaning of the program and are specified with the constructs they affect; none of them weakens the memory safety guarantee. The **assumption pragmas**, `assume`, `stackcheck off`, and `linkname`, `linkage weak` and `section` on a definition in Huros, are unchecked assertions that the audit report lists ([Section 5.11](#unchecked){.xref}). A function with the `interrupt` or `ptxkernel` calling convention is called only by the hardware or the driver, so a direct call of one, or its use as a function value anywhere except in the initializer of a vector table ([Section 6.12](#hardware){.xref}), is error `H0810`. (G1, G2, G4)

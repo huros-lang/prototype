@@ -209,6 +209,6 @@ functions:
     imports: [io, memory, collections]
     example: |
       constant addresses = must network.resolve("localhost", 80, memory.heap)
-      print("{addresses.length() > 0}")
+      print("{addresses.length > 0}")
     output: |
       true

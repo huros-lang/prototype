@@ -119,7 +119,7 @@ functions:
     example: |
       must filesystem.writeentire("hello.txt", "hi".bytes)
       constant bytes = must filesystem.readentire("hello.txt", memory.heap)
-      print("{bytes.length()}")
+      print("{bytes.length}")
     output: |
       2
   - name: writeentire

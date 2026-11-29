@@ -47,7 +47,7 @@ functions:
     imports: [memory]
     example: |
       constant numbers = collections.list of integer (memory.heap)
-      print("{numbers.length()}")
+      print("{numbers.length}")
     output: |
       0
   - name: append
@@ -62,7 +62,7 @@ functions:
       variable numbers = collections.list of integer (memory.heap)
       numbers.append(4)
       numbers.append(9)
-      print("{numbers.length()}")
+      print("{numbers.length}")
     output: |
       2
   - name: insert
@@ -93,7 +93,7 @@ functions:
       numbers.append(1)
       numbers.append(2)
       constant first = numbers.remove(0)
-      print("{first} {numbers.length()}")
+      print("{first} {numbers.length}")
     output: |
       1 1
   - name: pop
@@ -122,7 +122,7 @@ functions:
       variable numbers = collections.list of integer (memory.heap)
       numbers.append(3)
       numbers.clear()
-      print("{numbers.length()}")
+      print("{numbers.length}")
     output: |
       0
   - name: reserve
@@ -163,7 +163,7 @@ functions:
     example: |
       variable numbers = collections.list of integer (memory.heap)
       numbers.append(1)
-      print("{numbers.length()}")
+      print("{numbers.length}")
     output: |
       1
   - name: elements
@@ -239,7 +239,7 @@ functions:
     example: |
       variable numbers = collections.list of integer (memory.heap)
       numbers.extend([1, 2, 3])
-      print("{numbers.length()}")
+      print("{numbers.length}")
     output: |
       3
   - name: create
@@ -252,7 +252,7 @@ functions:
     imports: [memory]
     example: |
       constant ages = collections.map of (string, integer) (memory.heap)
-      print("{ages.length()}")
+      print("{ages.length}")
     output: |
       0
   - name: insert
@@ -266,7 +266,7 @@ functions:
     example: |
       variable ages = collections.map of (string, integer) (memory.heap)
       ignore(ages.insert("ana", 31))
-      print("{ages.length()}")
+      print("{ages.length}")
     output: |
       1
   - name: find
@@ -326,7 +326,7 @@ functions:
     example: |
       variable ages = collections.map of (string, integer) (memory.heap)
       ignore(ages.insert("ana", 31))
-      print("{ages.remove("ana") else 0} {ages.length()}")
+      print("{ages.remove("ana") else 0} {ages.length}")
     output: |
       31 0
   - name: length
@@ -339,7 +339,7 @@ functions:
     imports: [memory]
     example: |
       constant ages = collections.map of (string, integer) (memory.heap)
-      print("{ages.length()}")
+      print("{ages.length}")
     output: |
       0
   - name: create
@@ -352,7 +352,7 @@ functions:
     imports: [memory]
     example: |
       constant seen = collections.set of string (memory.heap)
-      print("{seen.length()}")
+      print("{seen.length}")
     output: |
       0
   - name: insert
@@ -392,7 +392,7 @@ functions:
     imports: [memory]
     example: |
       constant waiting = collections.deque of integer (memory.heap)
-      print("{waiting.length()}")
+      print("{waiting.length}")
     output: |
       0
   - name: pushback
@@ -461,7 +461,7 @@ functions:
     imports: [memory]
     example: |
       constant waiting = collections.deque of integer (memory.heap)
-      print("{waiting.length()}")
+      print("{waiting.length}")
     output: |
       0
   - name: create
@@ -474,7 +474,7 @@ functions:
     imports: [memory]
     example: |
       constant tasks = collections.priorityqueue of integer (memory.heap)
-      print("{tasks.length()}")
+      print("{tasks.length}")
     output: |
       0
   - name: push
@@ -515,7 +515,7 @@ functions:
     imports: [memory]
     example: |
       constant tasks = collections.priorityqueue of integer (memory.heap)
-      print("{tasks.length()}")
+      print("{tasks.length}")
     output: |
       0
   - name: create
@@ -527,7 +527,7 @@ functions:
     safety: none
     example: |
       constant samples = collections.fixedlist of (integer16, 8) ()
-      print("{samples.length()}")
+      print("{samples.length}")
     output: |
       0
   - name: append
@@ -554,7 +554,7 @@ functions:
     safety: none
     example: |
       constant samples = collections.fixedlist of (integer16, 8) ()
-      print("{samples.length()}")
+      print("{samples.length}")
     output: |
       0
   - name: create
@@ -567,7 +567,7 @@ functions:
     imports: [memory]
     example: |
       constant nodes = collections.pool of string (memory.heap)
-      print("{nodes.length()}")
+      print("{nodes.length}")
     output: |
       0
   - name: add
@@ -639,7 +639,7 @@ functions:
     imports: [memory]
     example: |
       constant nodes = collections.pool of string (memory.heap)
-      print("{nodes.length()}")
+      print("{nodes.length}")
     output: |
       0
   - name: begin
@@ -725,7 +725,7 @@ functions:
       ignore(seen.insert(4))
       variable position = seen.begin()
       while constant member = seen.next(edit position)
-          print("{member} of {seen.length()}")
+          print("{member} of {seen.length}")
     output: |
       4 of 1
   - name: begin

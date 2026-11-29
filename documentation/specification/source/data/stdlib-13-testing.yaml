@@ -31,7 +31,7 @@ functions:
     output: |
       passed
   - name: expectfailure
-    signature: export function expectfailure(take F operation) where F is function () fails E, E is type
+    signature: export function expectfailure(take F operation) where F is take function () fails E, E is type
     semantics: Calls `operation` and fails the test if it returns without failing.
     errors: "`T0007` when the operation succeeds."
     complexity: the cost of the operation

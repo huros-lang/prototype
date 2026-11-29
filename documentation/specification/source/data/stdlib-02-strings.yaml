@@ -98,6 +98,20 @@ functions:
       print("{word.contents().length}")
     output: |
       0
+  - name: length
+    signature: export function unsignedinteger length(read text of A value) where A is memory.allocator
+    semantics: The length of the text in bytes, called as a property, `message.length`.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: none
+    imports: [memory]
+    example: |
+      variable message = strings.text(memory.heap)
+      message.append("four")
+      print("{message.length}")
+    output: |
+      4
   - name: clone
     signature: export function text of A clone(string source, take A allocator) from allocator fails A.failure where A is memory.allocator
     semantics: New text with the same contents as `source`, stored through `allocator`. A `text` place is coerced to `string`, so `message.clone(memory.heap)` copies a text.
@@ -328,4 +342,3 @@ functions:
     output: |
       [x]
       [1]
-

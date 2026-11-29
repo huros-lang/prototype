@@ -10,10 +10,10 @@ types:
     declaration: |
       export interface allocator of A
           type failure
-          function pointer of unsignedinteger8 allocate(A source, layout request) fails failure
+          unchecked function pointer of unsignedinteger8 allocate(A source, layout request) fails failure
           unchecked function release(A source, pointer of unsignedinteger8 address, layout request)
           unchecked function pointer of unsignedinteger8 resize(A source, pointer of unsignedinteger8 address, layout old, layout new) fails failure
-    semantics: An allocator hands out blocks described by a `layout` and takes them back. `release` and `resize` are unchecked because the caller must pass a block obtained from the same allocator with the same layout. Containers call these functions; programs normally do not.
+    semantics: "An allocator hands out blocks described by a `layout` and takes them back. All three functions are unchecked, and a required unchecked function is satisfied only by an unchecked function, so implementing the interface is an unchecked assertion that the audit report lists. The implementation asserts the allocator contract: `allocate` returns a block of at least `request.size` bytes, aligned to `request.alignment`, that nothing else uses until it is released; `release` and `resize` are given only blocks that the same allocator returned with the same layout and that have not been released, and `resize` keeps the contents up to the smaller size. Callers meet the second half of the contract; containers call these functions in their own unchecked code, and programs normally do not."
   layout:
     declaration: |
       export structure layout
@@ -31,7 +31,7 @@ types:
     semantics: The operating system heap with failure type `outofmemory`. Hosted targets only.
   arena:
     declaration: export structure arena
-    semantics: A bump allocator over caller-provided storage, with failure type `outofmemory`. Containers use it through a read loan, `read memory.arena`, so they cannot outlive it, and `reset` cannot be called while any container uses it.
+    semantics: A bump allocator over caller-provided storage, with failure type `outofmemory`. Containers use it through a read loan, `read memory.arena`, so they cannot outlive it, and `reset` cannot be called while any container uses it. It allocates through read loans because its position is a `memory.cell`, so it has interior mutability and read loans of it are never treated as unchanging.
   box:
     declaration: export structure box of (T, A = heapallocator) where A is allocator
     semantics: Sole ownership of one value stored through an allocator; the value is destroyed and its memory released when the box is destroyed. `optional of box of T` has the size of an address.
@@ -202,11 +202,11 @@ functions:
       5
   - name: store
     signature: export function store(read cell of T place, take T value) where T is unanchored
-    semantics: Replaces the value through a read loan; the old value is destroyed.
+    semantics: Replaces the value through a read loan. It moves the old value out, stores `value`, and only then destroys the old value, so a cleanup function that reaches the same cell again, for example through a shared owner, finds a complete value and cannot destroy the old one twice.
     errors: none
     complexity: constant
     allocation: none
-    safety: Possible because no loan of a cell's contents can exist.
+    safety: Possible because no loan of a cell's contents can exist, and because of the order above.
     example: |
       constant flag = memory.cell of boolean (false)
       flag.store(true)
@@ -297,7 +297,7 @@ functions:
     output: |
       9
   - name: allocate
-    signature: export function pointer of unsignedinteger8 allocate(heapallocator source, layout request) fails never
+    signature: export unchecked function pointer of unsignedinteger8 allocate(heapallocator source, layout request) fails never
     semantics: A block of at least `request.size` bytes aligned to `request.alignment` from the operating system heap; exhaustion traps with `T0012`. `release` returns a block, and `resize` changes its size, moving the contents when the block cannot grow in place. Together they make `heapallocator` satisfy `allocator`.
     related:
       - name: release
@@ -311,15 +311,15 @@ functions:
     example: |
       constant request = memory.layout(size = 16, alignment = 8)
       constant larger = memory.layout(size = 64, alignment = 8)
-      constant block = memory.heap.allocate(request)
-      unchecked "block came from memory.heap with this layout and is resized and released once"
+      unchecked "each block is released once, with the layout it last had"
+          constant block = memory.heap.allocate(request)
           constant grown = memory.heap.resize(block, request, larger)
           memory.heap.release(grown, larger)
       print("released")
     output: |
       released
   - name: allocate
-    signature: export function pointer of unsignedinteger8 allocate(fallibleheapallocator source, layout request) fails outofmemory
+    signature: export unchecked function pointer of unsignedinteger8 allocate(fallibleheapallocator source, layout request) fails outofmemory
     semantics: As for `heapallocator`, but exhaustion is reported as `outofmemory`. Together the three functions make `fallibleheapallocator` satisfy `allocator`.
     related:
       - name: release
@@ -333,17 +333,17 @@ functions:
     example: |
       constant request = memory.layout(size = 64, alignment = 16)
       constant larger = memory.layout(size = 128, alignment = 16)
-      if constant block = memory.fallibleheap.allocate(request)
-          unchecked "block came from memory.fallibleheap with this layout and is released once"
+      unchecked "each block is released once, with the layout it last had"
+          if constant block = memory.fallibleheap.allocate(request)
               if constant grown = memory.fallibleheap.resize(block, request, larger)
                   memory.fallibleheap.release(grown, larger)
               else
                   memory.fallibleheap.release(block, request)
-          print("allocated")
+              print("allocated")
     output: |
       allocated
   - name: allocate
-    signature: export function pointer of unsignedinteger8 allocate(read arena source, layout request) fails outofmemory
+    signature: export unchecked function pointer of unsignedinteger8 allocate(read arena source, layout request) fails outofmemory
     semantics: The next block of the arena's storage, aligned as requested. `release` does nothing, because an arena releases all of its blocks at once in `reset`, and `resize` grows a block in place only when it is the most recent one. These functions take the arena in `read` mode, so the loan type `read arena` satisfies `allocator` ([Section 4.12](#loan-types){.xref}), and containers built with `read space` hold that loan.
     related:
       - name: release
@@ -359,8 +359,8 @@ functions:
       constant space = memory.arena(edit storage)
       constant request = memory.layout(size = 16, alignment = 8)
       constant larger = memory.layout(size = 24, alignment = 8)
-      constant block = must space.allocate(request)
-      unchecked "block is the most recent block of space, with this layout"
+      unchecked "the block is the arena's most recent one and is resized and released once"
+          constant block = must space.allocate(request)
           constant grown = must space.resize(block, request, larger)
           space.release(grown, larger)
       print("{space.remaining() <= 40}")

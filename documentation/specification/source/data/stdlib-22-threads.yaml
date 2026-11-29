@@ -14,7 +14,7 @@ types:
     semantics: The set of tasks of one `scope` call.
 functions:
   - name: join
-    signature: export function join(take F first, take G second) where F is function () and sendable, G is function () and sendable
+    signature: export function join(take F first, take G second) where F is take function () and sendable, G is take function () and sendable
     semantics: Runs `first` on another thread and `second` on the calling thread, and returns when both have finished.
     errors: none; a trap in either task ends the process
     complexity: the longer of the two tasks plus thread start-up
@@ -32,7 +32,7 @@ functions:
     output: |
       3
   - name: scope
-    signature: export function scope(take F body) where F is function (edit group)
+    signature: export function scope(take F body) where F is take function (edit group)
     semantics: Calls `body` with a group; tasks started on the group may hold loans of anything that outlives the `scope` call, and all of them have finished when `scope` returns.
     errors: none
     complexity: the longest task plus thread start-up
@@ -55,7 +55,7 @@ functions:
     output: |
       10
   - name: start
-    signature: export function start(edit group tasks, take F task) where F is function () and sendable
+    signature: export function start(edit group tasks, take F task) where F is take function () and sendable
     semantics: Starts a task in the group on a new thread.
     errors: none
     complexity: thread start-up
@@ -88,7 +88,7 @@ functions:
     output: |
       4950
   - name: spawn
-    signature: export function handle of R spawn(take F task) where F is function R () and sendable and unanchored, R is sendable and unanchored
+    signature: export function handle of R spawn(take F task) where F is take function R () and sendable and unanchored, R is sendable and unanchored
     semantics: Starts a thread that runs `task`. The result must be `unanchored` as well, because the new thread's result region ends with the thread.
     errors: Thread creation failure traps with `T0012`.
     complexity: thread start-up

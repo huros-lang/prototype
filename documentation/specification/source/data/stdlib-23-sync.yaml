@@ -160,7 +160,7 @@ functions:
     output: |
       ready
   - name: getorinitialize
-    signature: export function read T getorinitialize(read once of T cell, F initializer) from cell where T is shareable and unanchored, F is function T ()
+    signature: export function read T getorinitialize(read once of T cell, take F initializer) from cell where T is shareable and unanchored, F is take function T ()
     semantics: The value, computing it with `initializer` on the first call; concurrent first callers wait for the one that computes it.
     errors: none
     complexity: constant after the first call

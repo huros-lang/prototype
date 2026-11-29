@@ -219,7 +219,6 @@ function example()
     pass
 
 pragma entry
-pragma linkname "reset"
 function never start()
     unchecked "0x40004008 is the control register of UART0"
         constant controladdress = pointer of unsignedinteger32.fromaddress(0x40004008)
@@ -334,6 +333,8 @@ def check_example_coverage(module: dict, entry: dict) -> None:
     names = [entry["name"]] + [related_name(item) for item in entry.get("related", []) or []]
     for name in dict.fromkeys(names):
         if name == "create" or re.search(rf"\b{name}\s*\(|\b{name} of\b", code):
+            continue
+        if name == "length" and re.search(r"\.length\b", code):
             continue
         if any(re.search(pattern, code) for pattern in OPERATOR_USES.get(name, [])):
             continue
@@ -489,6 +490,24 @@ def target_status_tables(data: dict) -> str:
     return "".join(output)
 
 
+def target_assumptions(data: dict) -> str:
+    """Every target status whose basis rests on an assumption, with "as above" resolved within its group."""
+    rows = []
+    for group in data["targets"]["groups"]:
+        previous = None
+        for entry in group["entries"]:
+            basis = entry.get("basis", "").strip()
+            if "ssum" not in basis:
+                previous = None if not basis.lower().startswith("as above") else previous
+                continue
+            if basis.lower().startswith("assumed, as above") and previous:
+                basis = previous
+            else:
+                previous = basis
+            rows.append([f"<code>{html.escape(entry['id'])}</code>", STATUS_LABELS[entry["status"]], inline(basis)])
+    return raw(table(["Target", "Status", "Assumption and fallback"], rows, "targets", "Target statuses that rest on an assumption"))
+
+
 def status_summary(data: dict) -> str:
     counts = {key: 0 for key in STATUS_LABELS}
     total = 0
@@ -509,6 +528,7 @@ PRODUCERS = {
     "type-property-table": type_property_table,
     "module-overview-table": module_overview_table,
     "library-reference": library_reference,
+    "target-assumptions": target_assumptions,
     "freestanding-harness": freestanding_harness,
     "runner-table": runner_table,
     "matrix-verbatim": matrix_verbatim,

@@ -28,7 +28,7 @@ Every significant claim of this specification about the implementation, external
 | Hosted targets with memory protection can detect stack exhaustion with guard pages and stack probes. | Verified for x86-64 and AArch64; assumed for other architectures | LLVM's stack probe support. Fallback on other architectures: the entry comparison used on freestanding targets. |
 | WebAssembly linear memory has no page protection, so a stack overflow is not detected without a check. | Verified | The WebAssembly specification defines no memory protection within linear memory, and LLVM's WebAssembly stack grows within it. Huros therefore uses the entry comparison on WebAssembly targets. |
 | Compile-time evaluation produces the same results on every host. | Verified | By construction: the evaluator implements the target's semantics. |
-| Outputs are reproducible across hosts. | Verified | LLVM produces deterministic output for identical input; the remaining sources of variation are removed as listed in [Section 7.12](#reproducible-builds){.xref}. |
+| Outputs are reproducible across hosts, and for Apple targets across hosts with the same Xcode version. | Verified | LLVM produces deterministic output for identical input; the remaining sources of variation are removed as listed in [Section 7.12](#reproducible-builds){.xref}. |
 | The bootstrap through a stage 0 compiler and the comparison of stages 2 and 3. | Verified | An established technique for self-hosted compilers. |
 | Every code sample and library signature in this document conforms to the grammar of [Appendix A](#grammar){.xref}, every library name a sample uses exists in [Chapter 9](#library){.xref} and is imported, and every printed code line fits its box without wrapping. | Verified | The document build parses every sample, signature and example as printed, with an empty body supplied where an entry shows only a declaration's first line; it checks every module member, function name and import a sample uses, and rejects any code line longer than the box holds. Code is rendered without automatic line breaks. |
 | The samples obey the type, inference and safety rules, and print the outputs shown. | Assumed | Checked by review, because no compiler exists yet. Risk: a sample that a compiler would reject. Fallback: the first compiler runs every sample as a test ([Section 10.1](#repository-tree){.xref}), and any sample it rejects is corrected. |
@@ -71,3 +71,7 @@ Every significant claim of this specification about the implementation, external
 | LLVM supports the Cygwin target well enough to run tests. | Assumed | Driver support was added during 2025. Fallback: link only. |
 | Hosted Linux runners grant passwordless administrator access, which loading BPF programs and dropping caches need. | Verified | GitHub's runner documentation. |
 | 32-bit system libraries remain installable on Ubuntu 26.04. | Assumed | Fallback: the musl targets, which need no system libraries. |
+
+The status of each of the following targets rests on an assumption stated in [Chapter 11](#ci){.xref}; the table is generated from the same data as the target tables.
+
+<!-- generate: target-assumptions -->

@@ -638,6 +638,8 @@ class Parser:
     def parse_bound(self) -> None:
         if self.accept_keyword("type"):
             return
+        if self.accept_keyword("take") and not self.current.is_keyword("function"):
+            raise self.error("'take' in a bound must be followed by a function type")
         self.parse_type()
 
     def parse_parameter(self, allow_untyped: bool) -> None:

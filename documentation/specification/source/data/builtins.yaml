@@ -1,12 +1,12 @@
 functions:
   - signature: function print(T value) where T is printable
-    semantics: Writes the text of `value` and a line feed to standard output through a buffer that is flushed at each line feed when standard output is a terminal, and when full or at exit otherwise. Write errors are ignored; programs that must detect them use `io.standardoutput()`.
+    semantics: Writes the text of `value` and a line feed to standard output through a buffer that is flushed at each line feed when standard output is a terminal, and when full or at exit otherwise. Write errors are ignored; programs that must detect them use `io.standardoutput()`. Freestanding targets have no standard streams, so a call there is error `H0207`.
     allocation: none; the buffer is static
     failure: none
     complexity: linear in the text length
     compiletime: "no"
   - signature: function printerror(T value) where T is printable
-    semantics: As `print`, to standard error, without buffering.
+    semantics: As `print`, to standard error, without buffering; error `H0207` on freestanding targets.
     allocation: none
     failure: none
     complexity: linear in the text length
