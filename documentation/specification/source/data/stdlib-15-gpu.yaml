@@ -44,18 +44,26 @@ functions:
     complexity: constant
     allocation: none
     safety: none
-    example: |
-      constant index = gpu.globalindex()
-      ignore(index)
+    declarations: |
+      pragma callingconvention ptxkernel
+      export function check(take gpu.outputview of boolean output)
+          constant thread = gpu.threadindex()
+          constant block = gpu.blockindex()
+          constant size = gpu.blockdimension()
+          constant grid = gpu.griddimension()
+          constant first = unsignedinteger(block[0]) * unsignedinteger(size[0])
+          constant slot = output.mine()
+          slot = grid[1] > 1 or gpu.globalindex() == first + unsignedinteger(thread[0])
   - name: barrier
-    signature: export function barrier()
+    signature: export unchecked function barrier()
     semantics: Waits until every thread of the block has reached the barrier.
     errors: none
     complexity: constant
     allocation: none
-    safety: Every thread of the block must reach the same barrier, which the documentation of each kernel states; a barrier in divergent control flow hangs the block but does not corrupt memory.
+    safety: "Unchecked: every thread of the block reaches this barrier, so it must not be inside control flow whose condition differs between the threads of a block. The vendor documents a barrier in such control flow as valid only when the condition is the same for the whole block, and does not define what happens otherwise."
     example: |
-      gpu.barrier()
+      unchecked "every thread of the block executes this line"
+          gpu.barrier()
   - name: mine
     signature: export function edit T mine(edit outputview of T output) from output where T is type
     semantics: An edit loan of the element at the calling thread's global index. Different threads receive different elements, so concurrent writes cannot race.
@@ -105,6 +113,9 @@ functions:
       if constant card = gpu.opendevice(0)
           variable buffer = must card.allocatebuffer of float32 (4)
           must buffer.upload([1.0, 2.0, 3.0, 4.0])
+          variable copy = array of (float32, 4) (0.0)
+          must buffer.download(edit copy)
+          print("{copy[3]}")
   - name: loadmodule
     signature: export function kernelmodule loadmodule(read device card, view of unsignedinteger8 image) from card fails error
     semantics: Loads PTX text, such as a file embedded with `embedfile`. Host only.

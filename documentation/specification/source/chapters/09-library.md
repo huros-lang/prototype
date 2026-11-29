@@ -14,7 +14,7 @@ The library has three layers. Each module belongs to one layer and may depend on
 
 ## Builtins {#builtins}
 
-The **prelude** declares the scalar types, the composite type constructors (`view`, `editview`, `array`, `tuple`, `optional`, `outcome`, `pointer`, `vector`, `dynamic`, `editdynamic`, `foreignfunction`, `range`), the enumeration `order` with the variants `less`, `equal` and `greater`, the type `formatter` used by `printable`, the standard interfaces of [Section 9.4](#standard-interfaces){.xref}, and the builtin functions below. Builtins that are not ordinary functions, because they change how their operand is evaluated or need compiler support, are marked as forms.
+The **prelude** declares the composite type constructors (`view`, `editview`, `array`, `tuple`, `optional`, `outcome`, `pointer`, `vector`, `dynamic`, `editdynamic`, `foreignfunction`, `range`), the enumeration `order` with the variants `less`, `equal` and `greater`, the type `formatter` used by `printable`, the standard interfaces of [Section 9.4](#standard-interfaces){.xref}, and the builtin functions below. Builtins that are not ordinary functions, because they change how their operand is evaluated or need compiler support, are marked as forms.
 
 <!-- generate: builtins-table -->
 
@@ -130,7 +130,7 @@ The prelude also declares `integral`, satisfied by every integer type, `floating
 
 ## Conventions of the reference {#library-conventions}
 
-Each module below lists its types, its constants and its functions. Every function entry gives:
+Each module below lists its types, its constants and its functions. A type entry shows the declaration with its exported fields, variants and members; private fields are omitted, so a type whose fields are all private is shown by its first line alone. Every function entry gives:
 
 - the **signature**, which conforms to the grammar of [Appendix A](#grammar){.xref};
 - the **semantics**;
@@ -138,7 +138,7 @@ Each module below lists its types, its constants and its functions. Every functi
 - **complexity** in time, with n the number of elements involved;
 - **allocation**: whether and through which allocator the function allocates, and whether its result is placed in the caller's result region;
 - **safety**: the loans the function holds and any obligation on the caller;
-- a runnable **example**. An example is the body of `main` in a module that imports the documented module and any module listed with it; it was validated against the grammar, and its expected output follows it.
+- a runnable **example**. An example is the body of `main` in a module that imports the documented module. When it also uses other modules, its label names them, and the module imports them as well. Its expected output follows it.
 
 Functions declared `unchecked function` list their obligations under safety, and may be called only from unchecked code ([Section 5.11](#unchecked){.xref}).
 

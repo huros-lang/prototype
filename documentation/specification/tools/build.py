@@ -367,6 +367,27 @@ def anchor_page_numbers(document) -> dict[str, int]:
     return pages
 
 
+STRING_DELIMITERS = {'"', "{", "}"}
+
+
+def check_symbol_table(soup: BeautifulSoup) -> None:
+    """The symbol tokens listed in Section 2.10 must be exactly the terminals of the symbol production of Appendix A."""
+    for code in soup.find_all("code"):
+        if "\\|" in code.get_text():
+            raise BuildError(f"a code span shows an escaped bar: {code.get_text()}")
+    heading = soup.find(id="operator-tokens")
+    table = heading.find_next("table") if heading is not None else None
+    grammar = next((pre.get_text() for pre in soup.find_all("pre") if "symbol            =" in pre.get_text()), None)
+    if table is None or grammar is None:
+        raise BuildError("cannot find the symbol table of Section 2.10 or the symbol production of Appendix A")
+    listed = {code.get_text() for code in table.find_all("code")} - STRING_DELIMITERS
+    production = grammar[grammar.index("symbol            ="):]
+    production = production[: production.index(";", production.index('","')) + 1]
+    terminals = set(re.findall(r'"([^"]+)"', production))
+    if listed != terminals:
+        raise BuildError(f"symbol table and grammar differ: only in the table {sorted(listed - terminals)}, only in the grammar {sorted(terminals - listed)}")
+
+
 def build(output: Path, html_output: Path | None, draft: bool) -> None:
     import weasyprint
 
@@ -384,6 +405,7 @@ def build(output: Path, html_output: Path | None, draft: bool) -> None:
     body_html = substitute(body_html, "CODEBLOCKPLACEHOLDER", blocks)
     body_html = substitute(body_html, "RAWHTMLPLACEHOLDER", generators.RAW_BLOCKS)
     soup = BeautifulSoup(body_html, "html.parser")
+    check_symbol_table(soup)
     entries = number_headings(soup)
     resolve_cross_references(soup, draft)
     index_tables(soup)

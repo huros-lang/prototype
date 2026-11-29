@@ -80,7 +80,7 @@ function T largest(view of T values) fails ParseError where T is ordered and cop
     return result
 ```
 
-A function declared `unchecked function` may be called only inside an `unchecked` block or another unchecked function, because its caller must meet preconditions the compiler cannot check ([Section 5.11](#unchecked){.xref}). Its body is checked like any other body.
+A function declared `unchecked function` may be called only inside an `unchecked` block, because its caller must meet preconditions the compiler cannot check ([Section 5.11](#unchecked){.xref}). Its body is checked like any other body, so its own unchecked operations also need `unchecked` blocks.
 
 A function without a body is allowed only as a required member of an interface and in a `foreign` declaration.
 
@@ -183,7 +183,7 @@ label = "items"
 count += limit
 ```
 
-At module level, the initializer of a `constant` or `variable` is evaluated at compile time. A module-level `constant` is placed in read-only storage, so its type may not have interior mutability ([Section 5.6](#anchors){.xref}); otherwise the declaration is error `H0314`.
+At module level, the initializer of a `constant` or `variable` is evaluated at compile time. A module-level `constant` is placed in read-only storage, so its type must give read access only: it may not have interior mutability ([Section 5.6](#anchors){.xref}) or contain an exclusive value, that is, an edit loan, an editview or an `editdynamic` value ([Section 5.5](#loans){.xref}); otherwise the declaration is error `H0314`.
 
 **Module-level variables.** Every thread, every interrupt handler and every signal handler can name a module-level `variable`, and the compiler cannot see all the functions that use it at a given time. Checked code may therefore only read a module-level variable and lend it for reading, and only when its type is shareable ([Section 6.8](#concurrency){.xref}). Types such as `atomics.atomic of integer` and `sync.mutex of T` are shareable and change only through their own synchronized functions, which take read loans, so they are the usual types of module-level variables. Assigning a module-level variable, lending it for editing, moving out of it, and any use of one whose type is not shareable require an `unchecked` context ([Section 5.11](#unchecked){.xref}). The rule is the same for variables with `pragma threadlocal` and inside interrupt handlers.
 
@@ -314,7 +314,7 @@ Literals, names, parenthesized expressions, tuple literals such as `(count, name
 
 A call lists positional arguments, then named arguments of the form `name = value`. Arguments are evaluated from left to right. Loans for `read` and `edit` arguments are created after all argument values have been computed, immediately before control enters the callee, so `items.append(items.length())` is accepted ([Section 5.5](#loans){.xref}).
 
-A call of the form `x.f(arguments)` calls `f(x, arguments)`. The name `f` is looked up first among the functions of the module that declares the type of `x`, then among the names in scope. The receiver `x` is passed in the mode of the first parameter of `f` without a marker. This, and a temporary passed to an `edit` parameter ([Section 3.4.3](#access-markers){.xref}), are the only places where a mode is not written. (G3)
+A call of the form `x.f(arguments)` calls `f(x, arguments)`. The name `f` is looked up first among the functions of the module that declares the type of `x`, then among the names in scope. The receiver `x` is passed in the mode of the first parameter of `f` without a marker. This, a temporary passed to an `edit` parameter ([Section 3.4.3](#access-markers){.xref}), and the place operands of `assembly` ([Section 6.12](#hardware){.xref}) are the only places where a mode is not written. (G3)
 
 A **[type call]{.ix}** constructs a value: `Point(x = 1.0, y = 2.0)` builds a structure, and a type whose module declares an exported function named `create` returning that type is constructed by that function, as in `list of integer (memory.heap)`. Trailing type arguments that are omitted are inferred from the arguments.
 
@@ -365,7 +365,7 @@ The table lists operators from the strongest binding to the weakest.
 | 4 | `-` (negation), `~` (complement) | prefix | `~` counts as bitwise and `-` as arithmetic for the mixing rule; `-` before a literal forms a negative literal |
 | 5 | `*`, `/`, `%` | left | arithmetic |
 | 6 | `+`, `-` | left | arithmetic |
-| 5 and 6 | `&`, `\|`, `^` chains; `<<`, `>>` | left; shifts do not associate | bitwise; a bitwise operation may not share an expression with arithmetic or with another bitwise operator |
+| 5 and 6 | `&`, <code>&#124;</code>, `^` chains; `<<`, `>>` | left; shifts do not associate | bitwise; a bitwise operation may not share an expression with arithmetic or with another bitwise operator |
 | 7 | `to`, `until` | none | ranges |
 | 8 | `==`, `!=`, `<`, `<=`, `>`, `>=`, `is` | none | comparisons do not chain |
 | 9 | `not` | prefix | |
@@ -380,7 +380,7 @@ A **[pattern]{.ix}** appears after `case`. The forms are:
 
 - an integer, string, `true` or `false` literal, which matches equal values;
 - a range of integer or single-character string literals with `to` or `until`;
-- `none`, which matches an absent optional;
+- `none`, which matches an absent optional, and `present(subpattern)`, which matches a present one;
 - a variant name, optionally followed by parenthesized subpatterns for its payload;
 - a parenthesized list of at least two subpatterns, which matches a tuple.
 
@@ -422,7 +422,7 @@ A pragma in a position its scope does not allow, an unknown pragma name, or an i
 | `threadlocal` | module variable | none | One instance of the variable per thread. |
 | `library` | foreign declaration | a string | Links the named library. |
 | `variadic` | foreign function | none | Arguments after the declared ones use the target's variadic convention. |
-| `assume` | structure | `sendable` or `shareable`, then a string reason | Asserts a thread-safety property the compiler cannot derive; listed in the audit report. |
+| `assume` | structure | `sendable` or `shareable`; optionally `when` followed by pairs of a type parameter and a property; then a string reason | Asserts a thread-safety property the compiler cannot derive, by default whenever every type argument has it ([Section 6.8](#concurrency){.xref}); listed in the audit report. |
 | `likely`, `unlikely` | block of a branch | none | Branch weight information for the enclosing conditional. |
 | `unroll` | block of a loop body | a count, `full` or `never` | Loop unrolling request. |
 | `vectorize` | block of a loop body | `on` or `off` | Loop vectorization request; never changes results. |

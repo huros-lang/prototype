@@ -39,9 +39,14 @@ functions:
     allocation: none
     safety: none
     example: |
-      print("{math.sine(0.0)}")
+      constant angle = 0.0
+      print("{math.sine(angle) as fixed 3} {math.tangent(angle) as fixed 3}")
+      print("{math.arcsine(angle) as fixed 3} {math.arctangent(angle) as fixed 3}")
+      print("{math.arccosine(1.0) as fixed 3}")
     output: |
-      0.0
+      0.000 0.000
+      0.000 0.000
+      0.000
   - name: cosine
     signature: export function T cosine(T angle) where T is floatingpoint
     semantics: The cosine of an angle in radians.
@@ -84,9 +89,12 @@ functions:
     allocation: none
     safety: none
     example: |
-      print("{math.logarithm(1.0)}")
+      constant natural = math.logarithm(1.0)
+      constant binary = math.logarithm2(8.0)
+      constant common = math.logarithm10(1000.0)
+      print("{natural as fixed 3} {binary as fixed 3} {common as fixed 3}")
     output: |
-      0.0
+      0.000 3.000 3.000
   - name: power
     signature: export function T power(T base, T exponent) where T is floatingpoint
     semantics: "`base` raised to `exponent`, with the special cases of IEEE 754 `pow`."
@@ -107,9 +115,11 @@ functions:
     allocation: none
     safety: none
     example: |
-      print("{math.floor(2.7)} {math.floor(-2.2)}")
+      print("{math.floor(2.7)} {math.floor(-2.2)} {math.ceiling(2.2)}")
+      print("{math.round(2.5)} {math.roundeven(2.5)}")
     output: |
-      2.0 -3.0
+      2.0 -3.0 3.0
+      3.0 2.0
   - name: fusedmultiplyadd
     signature: export function T fusedmultiplyadd(T first, T second, T addend) where T is floatingpoint
     semantics: "`first * second + addend` with a single rounding."
@@ -153,9 +163,9 @@ functions:
     safety: none
     example: |
       constant zero = 0.0
-      print("{math.isnan(zero / zero)}")
+      print("{math.isnan(zero / zero)} {math.isinfinite(1.0 / zero)} {math.isfinite(zero)}")
     output: |
-      true
+      true true true
   - name: countones
     signature: export function unsignedinteger32 countones(T value) where T is integral
     semantics: The number of set bits; `leadingzeros` and `trailingzeros` count zero bits from the most and least significant end.
@@ -166,9 +176,9 @@ functions:
     safety: none
     example: |
       constant unsignedinteger8 flags = 0b1011
-      print("{math.countones(flags)}")
+      print("{math.countones(flags)} {math.leadingzeros(flags)} {math.trailingzeros(flags)}")
     output: |
-      3
+      3 4 0
   - name: rotateleft
     signature: export function T rotateleft(T value, unsignedinteger32 amount) where T is integral
     semantics: Rotates the bits left by `amount` modulo the width; `rotateright` rotates right.
@@ -179,9 +189,9 @@ functions:
     safety: none
     example: |
       constant unsignedinteger8 value = 0b1000_0001
-      print("{math.rotateleft(value, 1)}")
+      print("{math.rotateleft(value, 1)} {math.rotateright(value, 1)}")
     output: |
-      3
+      3 192
   - name: byteswap
     signature: export function T byteswap(T value) where T is integral
     semantics: Reverses the byte order of an integer whose width is a multiple of 8.

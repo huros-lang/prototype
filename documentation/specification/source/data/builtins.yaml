@@ -112,7 +112,7 @@ functions:
     allocation: the result region
     failure: trap `T0005` when the region is exhausted, `T0002` when the size overflows
     complexity: linear in `count`
-    compiletime: yes; the result becomes static data
+    compiletime: "no; an editview cannot become static data (`H0316`)"
   - signature: unchecked function read T uncheckedelement(view of T values, unsignedinteger index) from values where T is type
     semantics: The element at `index` without a bounds check. Unchecked; the caller guarantees that `index` is less than `values.length`.
     allocation: none

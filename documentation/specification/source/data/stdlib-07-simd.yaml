@@ -69,10 +69,12 @@ functions:
     safety: none
     example: |
       constant low = simd.splat of (integer32, 4) (1)
-      constant mask = simd.lessthan(low, simd.splat of (integer32, 4) (2))
-      print("{simd.alllanes(mask)}")
+      constant high = simd.splat of (integer32, 4) (2)
+      constant below = simd.lessthan(low, high)
+      constant above = simd.greaterthan(low, high)
+      print("{simd.alllanes(below)} {simd.alllanes(above)} {simd.alllanes(simd.equal(low, low))}")
     output: |
-      true
+      true false true
   - name: select
     signature: export function vector of (T, N) select(vector of (boolean, N) mask, vector of (T, N) whentrue, vector of (T, N) whenfalse) where T is vectorelement, N is unsignedinteger
     semantics: Each lane from `whentrue` where the mask is true, otherwise from `whenfalse`.
@@ -120,9 +122,11 @@ functions:
     allocation: none
     safety: none
     example: |
-      print("{simd.alllanes(simd.splat of (boolean, 4) (true))}")
+      constant yes = simd.splat of (boolean, 4) (true)
+      constant no = simd.splat of (boolean, 4) (false)
+      print("{simd.alllanes(yes)} {simd.anylane(no)}")
     output: |
-      true
+      true false
   - name: supports
     signature: export function boolean supports(string feature)
     semantics: Whether the processor running the program has an instruction set feature, using the processor's identification instructions or the operating system's report. The result is computed once per process. Inside the true branch of a condition that calls it, functions compiled for the feature may be called ([Section 6.12](#hardware){.xref}).

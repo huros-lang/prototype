@@ -7,8 +7,11 @@ description: |
   The reader produces one event at a time and allocates nothing: keys and strings are views of the input between the quotation marks, with escape sequences still in place, so events remain valid for as long as the input. `unescape` decodes such text into the caller's result region when the program needs it. The writer appends to a `strings.text`. Nesting deeper than 512 levels is reported as an error, so hostile input cannot exhaust the stack.
 types:
   jsonreader:
-    declaration: export structure jsonreader
-    semantics: A reader positioned in a JSON input text; it holds a view of the input.
+    declaration: |
+      export structure jsonreader
+          export string input
+          unsignedinteger position
+    semantics: A reader positioned in a JSON input text. The exported field `input` is the text being read; the events it returns are views of that text, which is why `next` names it in its `from` clause.
   jsonevent:
     declaration: |
       export enumeration jsonevent
@@ -111,12 +114,14 @@ functions:
       variable output = strings.text(memory.heap)
       variable writer = serialization.jsonwriter(edit output)
       writer.beginobject()
-      writer.writekey("ok")
+      writer.writekey("list")
+      writer.beginarray()
       writer.writeboolean(true)
+      writer.endarray()
       writer.endobject()
       print(output)
     output: |
-      {"ok":true}
+      {"list":[true]}
   - name: writekey
     signature: export function writekey(edit jsonwriter of A writer, string name) fails A.failure where A is memory.allocator
     semantics: Writes a quoted, escaped key and a colon inside an object.
@@ -155,7 +160,13 @@ functions:
     example: |
       variable output = strings.text(memory.heap)
       variable writer = serialization.jsonwriter(edit output)
+      writer.beginarray()
       writer.writestring("line\nbreak")
+      writer.writeinteger(42)
+      writer.writenumber(2.5)
+      writer.writeboolean(false)
+      writer.writeempty()
+      writer.endarray()
       print(output)
     output: |
-      "line\nbreak"
+      ["line\nbreak",42,2.5,false,null]

@@ -117,15 +117,15 @@ export function string greet(string name)
 
 ## Identifiers {#identifiers}
 
-An **[identifier]{.ix}** is a single word made of ASCII letters, ASCII digits and underscores. It starts with a letter or an underscore and contains at least one letter.
+An **[identifier]{.ix}** is a single word made of ASCII letters, ASCII digits and underscores that does not start with a digit.
 
 ```ebnf
-identifier = ( letter | "_" ) { letter | digit | "_" } ;   (* contains at least one letter *)
+identifier = ( letter | "_" ) { letter | digit | "_" } ;   (* not a reserved word *)
 letter     = "A" | ... | "Z" | "a" | ... | "z" ;
 digit      = "0" | ... | "9" ;
 ```
 
-Identifiers are case-sensitive: `Count`, `count` and `COUNT` are three names. `x12`, `HHFH_DDHD`, `hhh_dsw`, `_cache` and `Point3` are identifiers; `12x` is a malformed number (`H0010`), and `_` and `__` are not identifiers (`H0007`). Identifiers are limited to ASCII so that two names that look identical are identical, and no normalisation step is needed to compare them (G3). Text in any script may appear in strings, comments and documentation.
+Identifiers are case-sensitive: `Count`, `count` and `COUNT` are three names. `x12`, `HHFH_DDHD`, `hhh_dsw`, `_cache`, `Point3`, `_` and `__1` are identifiers; `12x` is a malformed number (`H0010`). Identifiers are limited to ASCII so that two names that look identical are identical, and no normalisation step is needed to compare them; [Section 1.5](#goal-conflicts){.xref} records this as a decision (G3). Text in any script may appear in strings, comments and documentation.
 
 **Collision rules.** The exact spellings of the keywords ([Section 2.6](#keywords){.xref}), the aliases ([Section 2.8](#aliases){.xref}) and the reserved type names ([Section 2.7](#reserved-types){.xref}) are reserved and cannot be used as identifiers. Reservation is by exact spelling: `Match`, `Type` and `READ` are ordinary identifiers. Because every reserved word is lowercase, a reader can classify a word at a glance: a lowercase word from the tables is reserved, every other word is a name. Warning `W0101` reports an identifier that differs from a reserved word only by letter case, so code bases can avoid such names without the language forbidding them.
 
@@ -145,7 +145,7 @@ The following words were considered and rejected.
 
 ## Reserved type names {#reserved-types}
 
-The names of the scalar types are reserved: `boolean`, `character`, `string`, `integer`, `unsignedinteger`, `float16`, `bfloat16`, `float32`, `float64`, `float128`, `nothing` and `never`, together with every word of the forms `integer`, `unsignedinteger`, `int` and `uint` followed by decimal digits. Such a word names a type, directly or as an alias, when its digits have no leading zero and give a width from 2 to 128 for a signed type or from 1 to 128 for an unsigned type; any other such word, such as `integer200`, `int1` or `int08`, is error `H0012` rather than an identifier. The composite type constructors (`view`, `editview`, `array`, `tuple`, `optional`, `outcome`, `pointer`, `vector`, `dynamic` and `editdynamic`) are prelude names, not reserved words, so that common variable names such as `view` remain available. Types are described in [Chapter 4](#types){.xref}.
+The **reserved type names** are the names of the scalar types: `boolean`, `character`, `string`, `integer`, `unsignedinteger`, `float16`, `bfloat16`, `float32`, `float64`, `float128`, `nothing` and `never`, and `integer` or `unsignedinteger` followed by a width. The aliases `int` and `uint` followed by a width are listed separately in [Section 2.8](#aliases){.xref}. A width is decimal digits without a leading zero, from 2 to 128 for a signed type and from 1 to 128 for an unsigned type. Every word formed by `integer`, `unsignedinteger`, `int` or `uint` followed by digits is reserved, so a word of that form that is not a reserved type name or an alias, such as `integer200`, `int1` or `int08`, is error `H0012` rather than an identifier. The composite type constructors (`view`, `editview`, `array`, `tuple`, `optional`, `outcome`, `pointer`, `vector`, `dynamic`, `editdynamic`, `foreignfunction` and `range`) are prelude names, not reserved words, so that common variable names such as `view` remain available. Types are described in [Chapter 4](#types){.xref}.
 
 ## Aliases {#aliases}
 
@@ -155,7 +155,7 @@ Some reserved words are long enough that a short spelling helps when typing. Eac
 
 **The aliases are unambiguous.** The argument has four steps.
 
-1. The alias set, the keyword set and the set of reserved type names are pairwise disjoint, so no word is both an alias and a canonical word.
+1. The alias set, the keyword set and the set of reserved type names, the productions `alias`, `keyword` and `reserved-type-name` of [Appendix A](#grammar){.xref}, are pairwise disjoint, so no word is both an alias and a canonical word.
 2. The mapping from alias to canonical word is a function: each alias has exactly one canonical word. `float` maps to `float64`, and the families `int` followed by digits and `uint` followed by digits map digit-for-digit to `integer` and `unsignedinteger` followed by the same digits.
 3. Words are formed by the longest run of letters, digits and underscores, so `int`, `int32`, `interface` and `integer` are always four different words; no alias can match a prefix of another word.
 4. Each alias belongs to the same grammatical category as its canonical word (keyword to keyword, type name to type name). Replacing every alias in a token sequence by its canonical word therefore yields a token sequence with the same parse.
@@ -239,8 +239,8 @@ The symbol tokens are the operators and the four kinds of brackets and separator
 |---|---|
 | Arithmetic | `+` `-` `*` `/` `%` |
 | Comparison | `==` `!=` `<` `<=` `>` `>=` |
-| Bitwise | `&` `\|` `^` `~` `<<` `>>` |
-| Assignment | `=` `+=` `-=` `*=` `/=` `%=` `&=` `\|=` `^=` `<<=` `>>=` |
+| Bitwise | `&` <code>&#124;</code> `^` `~` `<<` `>>` |
+| Assignment | `=` `+=` `-=` `*=` `/=` `%=` `&=` <code>&#124;=</code> `^=` `<<=` `>>=` |
 | Grouping, calls and indexing | `(` `)` `[` `]` |
 | Member access and lists | `.` `,` |
 | String delimiters, inside string literals only | `"` `{` `}` |

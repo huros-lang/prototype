@@ -64,3 +64,39 @@ The first attempt of this cycle stopped before the reviewer produced any finding
 | 33 | Non-blocking | 6.12, 9.20 | Platform-dependent samples lacked guards and prerequisites. | The avx2 sample is guarded by architecture, the kernel has its calling convention, and the PTX file prerequisite is stated. |
 
 Every fix was checked by a strict rebuild: all cross-references resolve, every sample and library signature parses as printed, no code line exceeds its box, and the lint finds no forbidden characters or wording. The PDF was then submitted to a new reviewer.
+
+## Cycle 2
+
+The PDF built after the cycle 1 fixes was given to a new reviewer with only the requirements list.
+
+**Verdict:** no sign-off, with 9 blocking and 16 non-blocking findings. The reviewer found no em dashes, no names of other languages, no marketing or roadmap wording, and confirmed the runner labels and release dates it spot-checked.
+
+| # | Severity | Location | Finding | Resolution |
+|---|---|---|---|---|
+| 1 | Blocking | 5.5, 4.6, 4.8, 4.12, 9.10, 7.5 | Editviews, edit loans and editdynamic values passed by value in read mode could be duplicated, giving two exclusive windows onto one array; a structure field holding an edit loan could be written through two read arguments. | These are now exclusive values: never copyable, passed only by move or by re-lending with `edit`, which counts as an edit argument for the overlap rule. A place reached through a read path is never mutable, even through an edit loan. Only closures without edit captures can be erased. R6 includes re-lent arguments. The program was added to 5.12 as a rejected example. |
+| 2 | Blocking | 9.2, 3.2.6, 6.7 | A compile-time `regionview` produced a static editview that threads could race on. | `regionview` is not evaluable at compile time, and module-level constants and compile-time results may not contain exclusive values or interior mutability (H0314). |
+| 3 | Blocking | 4.20.2, 5.11 | Checked code could take edit loans of overlay fields and read forged values. | Every overlay field must be plain; construction names one field and zero-fills the rest; all fields overlap for the loan rules; reading is checked. |
+| 4 | Blocking | 6.8, 3.7 | The thread-safety derivation could not express conditional properties of pointer-based generic types, and several types had no stated properties. | Derivation rules per type kind, `pragma assume` conditional on type arguments by default or with an explicit `when` clause, and a table of every library type built on pointers or system handles. |
+| 5 | Blocking | 4.17 | Inference rule 7 left type parameters fixed only by literals undetermined, invalidating many samples. | Such parameters take the rule 5 defaults of those literals, checked against their bounds. |
+| 6 | Blocking | 9.5 | Library examples used modules that the stated convention did not import. | Example labels name every extra import, the convention says so, and the build rejects a sample that uses a module it does not import. |
+| 7 | Blocking | 2.10, 3.5 | Tables printed escaped bars. | Fixed, and the build now checks that the symbol table equals the symbol production of A.1 and that no code shows an escaped bar. |
+| 8 | Blocking | 5.12.12 | An accepted program was said to have no residual checks although its overflow check remains. | Now says no residual bounds checks, and names the remaining overflow check. |
+| 9 | Blocking | 9.20 | `gpu.barrier` was checked although a barrier in divergent control flow has no defined behaviour. | It is an unchecked function whose obligation is block-uniform control flow; recorded in Appendix B. |
+| 10 | Non-blocking | 9.16 | A from clause named a field not shown as exported. | The exported field is shown. |
+| 11 | Non-blocking | 2.7, 2.8 | Aliases were counted among reserved type names. | The sets are separated and the proof cites the A.1 productions. |
+| 12 | Non-blocking | 4.10, 3.6 | The present variant of optionals had no name or pattern. | It is `present(T)`, with the pattern `present(name)`. |
+| 13 | Non-blocking | A.3 | No disambiguation rule for member numbers. | Rule 10 added. |
+| 14 | Non-blocking | 9.5, B.1 | Header-only type entries did not parse as printed. | The convention for type entries is stated and the claim narrowed to signatures completed with an empty body. |
+| 15 | Non-blocking | 4, 2.7, 9.2 | `range of T` was undefined and the prelude lists disagreed. | A range section was added and the lists reconciled. |
+| 16 | Non-blocking | 3.2.1, 5.11 | Two rules for calling unchecked functions; assumption pragmas listed as operations. | Unchecked operations always need an unchecked block; the pragmas are described as audited unchecked assertions. |
+| 17 | Non-blocking | 6.8, 9.11 | Atomics on every target was stated as fact. | Made conditional and tied to the Appendix B assumption, with H0207 as the fallback. |
+| 18 | Non-blocking | 5.11, 9.10, 9.17 | Checked reinterpretation could forge private invariants; registers could load invalid enumerations. | Reinterpretation requires all fields visible at the call site; register structures may hold only integers and booleans. |
+| 19 | Non-blocking | 9.10 | Allocation with a non-power-of-two alignment was unspecified. | Every allocator traps with T0007. |
+| 20 | Non-blocking | 9.8 | Elided enumeration variants. | All 30 listed. |
+| 21 | Non-blocking | Chapter 9 | Many functions documented together had no example exercising them. | Every example now calls every function of its entry, which the build enforces. |
+| 22 | Non-blocking | 2.5 | Underscore-only identifiers were rejected, and the ASCII restriction was not recorded. | `_` and similar words are identifiers; the ASCII decision is in 1.5. |
+| 23 | Non-blocking | 3.4.2 | Assembly operands were an unlisted exception to written modes. | Listed. |
+| 24 | Non-blocking | 8.4 | Test runners for other targets were undefined. | Defined through the `runners` manifest table and support package defaults. |
+| 25 | Non-blocking | 1.4, 7.11 | The runtime support library seemed to contradict G1. | 7.11 explains why it is not a runtime in G1's sense. |
+
+The strict rebuild passed: cross-references resolve, every sample, signature and example parses as printed, every example calls each function of its entry, every sample imports the modules it uses, no code line exceeds its box, and the lint is clean. The PDF was then submitted to a new reviewer.

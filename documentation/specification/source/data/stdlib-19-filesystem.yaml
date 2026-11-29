@@ -225,7 +225,9 @@ functions:
     safety: none
     example: |
       print(filesystem.filename("source/main.huros"))
+      print(filesystem.parent("source/main.huros") else "")
       print(filesystem.extension("source/main.huros") else "")
     output: |
       main.huros
+      source
       huros

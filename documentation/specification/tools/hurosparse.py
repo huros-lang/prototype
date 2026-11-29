@@ -118,8 +118,6 @@ def classify_word(word: str, line: int, column: int) -> Token:
         if base == "unsignedinteger" and not 1 <= width <= 128:
             raise HurosSyntaxError("H0012", f"unsigned integer width {width} is outside 1 to 128", line, column)
         return Token("type", f"{base}{width}", line, column, word)
-    if not re.search(r"[A-Za-z]", word):
-        raise HurosSyntaxError("H0007", f"identifier '{word}' must contain a letter", line, column)
     return Token("name", word, line, column, word)
 
 
@@ -446,6 +444,8 @@ class Parser:
         self.imported_names: list[tuple[str, str, int]] = []
         self.member_calls: list[tuple[str, int]] = []
         self.declared_functions: set[str] = set()
+        self.local_names: set[str] = set()
+        self.declared_variants: set[str] = set()
 
     # Token helpers
 
@@ -648,13 +648,13 @@ class Parser:
         if self.current.is_keyword("take"):
             self.advance()
             self.parse_type()
-            self.expect_name()
+            self.local_names.add(self.expect_name().value)
         elif allow_untyped and self.current.kind == "name" and self.ahead().is_op(",", ")"):
-            self.advance()
+            self.local_names.add(self.advance().value)
             return
         else:
             self.parse_type()
-            self.expect_name()
+            self.local_names.add(self.expect_name().value)
         if self.accept_op("="):
             self.parse_expression()
 
@@ -723,7 +723,7 @@ class Parser:
                     self.expect_newline()
                 else:
                     self.parse_pragma_line()
-            self.expect_name()
+            self.declared_variants.add(self.expect_name().value)
             if self.accept_op("("):
                 self.parse_variant_field()
                 while self.accept_op(","):
@@ -784,16 +784,16 @@ class Parser:
 
     def parse_binding_target(self) -> None:
         if self.accept_op("("):
-            self.expect_name()
+            self.local_names.add(self.expect_name().value)
             while self.accept_op(","):
-                self.expect_name()
+                self.local_names.add(self.expect_name().value)
             self.expect_op(")")
             return
         if self.current.kind == "name" and (self.ahead().is_op("=") or self.ahead().kind == "newline"):
-            self.advance()
+            self.local_names.add(self.advance().value)
             return
         self.parse_type()
-        self.expect_name()
+        self.local_names.add(self.expect_name().value)
 
     def parse_foreign_declaration(self) -> None:
         self.expect_keyword("foreign")
@@ -981,12 +981,12 @@ class Parser:
         self.expect_keyword("for")
         self.accept_keyword("edit")
         if self.accept_op("("):
-            self.expect_name()
+            self.local_names.add(self.expect_name().value)
             while self.accept_op(","):
-                self.expect_name()
+                self.local_names.add(self.expect_name().value)
             self.expect_op(")")
         else:
-            self.expect_name()
+            self.local_names.add(self.expect_name().value)
         self.expect_keyword("in")
         self.parse_expression()
         self.parse_label()

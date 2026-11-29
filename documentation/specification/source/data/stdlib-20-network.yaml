@@ -138,6 +138,9 @@ functions:
     example: |
       variable listener = must network.listen(must network.parseaddress("127.0.0.1:0"))
       must listener.setnonblocking(true)
+      variable client = must network.connect(listener.localaddress())
+      must client.setnonblocking(false)
+      must client.setnodelay(true)
   - name: handle
     signature: export function integer handle(read tcplistener listener)
     semantics: The operating system handle, for `io.poller`; the related function gives a stream's handle.

@@ -12,11 +12,34 @@ types:
           uppercaseletter
           lowercaseletter
           titlecaseletter
+          modifierletter
+          otherletter
+          nonspacingmark
+          spacingmark
+          enclosingmark
           decimalnumber
+          letternumber
+          othernumber
+          connectorpunctuation
+          dashpunctuation
+          openpunctuation
+          closepunctuation
+          initialpunctuation
+          finalpunctuation
+          otherpunctuation
+          mathsymbol
+          currencysymbol
+          modifiersymbol
+          othersymbol
           spaceseparator
+          lineseparator
+          paragraphseparator
           control
-          comment and the remaining general categories of the Unicode standard, 30 in total
-    semantics: The General_Category property of a character.
+          format
+          surrogate
+          privateuse
+          unassigned
+    semantics: The General_Category property of a character, one variant for each of the 30 values of the Unicode standard.
   normalform:
     declaration: |
       export enumeration normalform

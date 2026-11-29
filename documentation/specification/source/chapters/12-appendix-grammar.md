@@ -7,7 +7,7 @@ This appendix is the authoritative grammar of Huros. The reference validator use
 ```ebnf
 line-end          = "\n" | "\r\n" ;
 identifier        = ( letter | "_" ) { letter | digit | "_" } ;
-                    (* contains at least one letter; is not a reserved word *)
+                    (* is not a reserved word *)
 letter            = "A" | ... | "Z" | "a" | ... | "z" ;
 digit             = "0" | ... | "9" ;
 reserved-word     = keyword | alias | reserved-type-name | sized-word ;
@@ -208,4 +208,5 @@ The productions above are ambiguous in a few places when read as a context-free 
 7. **Patterns.** A top-level name in a case is a variant; inside parentheses, a name is a variant if the expected type has a variant of that name, and otherwise a binding ([Section 3.6](#patterns){.xref}).
 8. **Pragma attachment.** A pragma line immediately before a declaration, including a nested function, attaches to it; a pragma line at the start of a block that is not followed by a nested function applies to the block ([Section 3.7](#pragmas){.xref}).
 9. **Trailing comments.** A trailing `comment` must have text after it, so the indented lines that follow a block header are always its block ([Section 2.3](#comments){.xref}).
-10. **Members of type arguments.** In an expression such as `view of T.fromparts(p, n)`, the unparenthesized type argument after `of` is read as a qualified name, `T.fromparts`. Names are resolved afterwards: when the qualified name, or a part of it that ends before its last component, does not resolve to a type, the type argument ends at the longest part that does, and the remaining components select members of the whole type. So `view of T.fromparts(p, n)` calls the member `fromparts` of `view of T`, while `list of memory.box (allocator)` constructs a list of the library type `memory.box`.
+10. **Member numbers.** Digits that follow the symbol `.` form an integer literal and never a floating-point literal, so `pair.0.1` is the tokens `pair`, `.`, `0`, `.`, `1` and selects element 1 of element 0 ([Section A.1](#lexical-grammar){.xref}).
+11. **Members of type arguments.** In an expression such as `view of T.fromparts(p, n)`, the unparenthesized type argument after `of` is read as a qualified name, `T.fromparts`. Names are resolved afterwards: when the qualified name, or a part of it that ends before its last component, does not resolve to a type, the type argument ends at the longest part that does, and the remaining components select members of the whole type. So `view of T.fromparts(p, n)` calls the member `fromparts` of `view of T`, while `list of memory.box (allocator)` constructs a list of the library type `memory.box`.

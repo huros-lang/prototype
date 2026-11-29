@@ -1,6 +1,6 @@
 name: atomics
 layer: freestanding
-availability: every target; 128-bit atomics where `target.hasfeature("atomic128")` holds
+availability: every target that provides atomic operations up to 64 bits, which Appendix B records as assumed for every target in the matrix; 128-bit atomics where `target.hasfeature("atomic128")` holds
 depends: []
 summary: Atomic integers, booleans and pointers with explicit memory orderings, and fences.
 description: |
@@ -94,11 +94,18 @@ functions:
     allocation: none
     safety: none
     example: |
-      constant hits = atomics.atomic of integer (0)
-      ignore(hits.add(3, atomics.ordering.relaxed))
-      print("{hits.load(atomics.ordering.relaxed)}")
+      constant hits = atomics.atomic of integer (10)
+      constant order = atomics.ordering.relaxed
+      ignore(hits.add(3, order))
+      ignore(hits.subtract(1, order))
+      ignore(hits.bitand(0b1110, order))
+      ignore(hits.bitor(1, order))
+      ignore(hits.bitxor(0b100, order))
+      ignore(hits.maximum(20, order))
+      ignore(hits.minimum(15, order))
+      print("{hits.load(order)}")
     output: |
-      3
+      15
   - name: fence
     signature: export function fence(ordering rule)
     semantics: A memory fence with the given ordering.

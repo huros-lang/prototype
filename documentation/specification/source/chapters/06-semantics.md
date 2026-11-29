@@ -91,7 +91,7 @@ A nested function, and an anonymous function, may use local names of the enclosi
 
 A closure is a value. Its anchor set is the set of its captured loans together with the anchors of the values it owns, so the ordinary rules of [Chapter 5](#safety){.xref} decide where it may go: a closure that captures loans can be called, passed to a function and stored in a local, but cannot outlive the variables it captures. A closure that captures nothing by loan and owns only unanchored values satisfies `unanchored` and may be stored anywhere or sent to another thread.
 
-A closure that captures a variable for editing is an **editing closure**. Calling it requires edit access to it, so a function that accepts one declares the parameter in `edit` or `take` mode, and two editing closures over the same variable cannot be alive at the same time ([Section 5.12](#example-race){.xref}).
+A closure that assigns or edits a variable it captured, by loan or by ownership, is an **editing closure**. Calling it requires edit access to it, so a function that accepts one declares the parameter in `edit` or `take` mode, and two editing closures over the same variable cannot be alive at the same time ([Section 5.12](#example-race){.xref}). An editing closure cannot be coerced to an erased function type, whose values are copyable ([Section 4.11](#function-types){.xref}).
 
 Each closure has its own type, a structure holding its captures. A generic function whose parameter is bounded by a function type is specialised for each closure, so the call is direct and can be inlined. The erased form `function R (P)` is two addresses, the code and the closure's state, and its calls are indirect. When a function returns one of its nested closures as an erased value, the closure's state is placed in the caller's result region ([Section 5.7](#result-regions){.xref}); `memory.box` holds a closure for longer. No closure ever allocates on the heap implicitly. (G1)
 
@@ -126,7 +126,7 @@ function main()
 
 The following are evaluated at compile time: initializers of module-level constants and variables, default values of parameters and fields, array lengths and other value arguments of generic types, explicit enumeration values, conditions of `pragma when`, arguments of `staticassert`, and the operand of `compiletime(expression)`.
 
-The compile-time evaluator executes the checked program representation with the same semantics as the target: integer widths, layout and `target` properties are those of the compilation target. It supports every checked operation. It rejects unchecked operations, foreign calls, thread creation, input and output other than `embedfile`, and reads of module-level variables (`H0316`). A trap during compile-time evaluation is error `H0318`, which reports the trap code and the evaluation path. Evaluation is limited to 100 million operations per declaration by default (`build.compiletimelimit`); exceeding the limit is error `H0317`. Evaluation is deterministic, so compile-time results do not depend on the host machine. Strings and arrays created at compile time become static data.
+The compile-time evaluator executes the checked program representation with the same semantics as the target: integer widths, layout and `target` properties are those of the compilation target. It supports every checked operation. It rejects unchecked operations, foreign calls, thread creation, input and output other than `embedfile`, and reads of module-level variables (`H0316`). A trap during compile-time evaluation is error `H0318`, which reports the trap code and the evaluation path. Evaluation is limited to 100 million operations per declaration by default (`build.compiletimelimit`); exceeding the limit is error `H0317`. Evaluation is deterministic, so compile-time results do not depend on the host machine. Strings and arrays created at compile time become static, read-only data, so a compile-time result may not have interior mutability or contain an exclusive value (`H0314`), and `regionview` cannot be evaluated at compile time (`H0316`).
 
 **Configuration conditions.** A configuration condition is an expression built only from literals, compile-time constants, the properties of the `target` module and the operators `and`, `or`, `not`, `==` and `!=`. It is evaluated before names are resolved. `pragma when condition` before a declaration includes the declaration only when the condition holds. An `if` statement whose condition is a configuration condition has its unselected branches parsed but not resolved or type-checked, so they may name declarations that exist only on other targets.
 
@@ -152,7 +152,32 @@ Huros programs run on operating-system threads created by the `threads` module. 
 - **sendable**: a value can be moved to another thread, or an edit loan of it can be used by another thread.
 - **shareable**: read loans of a value can be used by several threads at the same time.
 
-Scalars, `string` and unanchored owned values of such types are both. A structure, tuple, array, optional or enumeration is sendable or shareable when all its components are. `read T` is sendable and shareable when T is shareable; `edit T` is sendable when T is sendable. `view of T` is sendable and shareable when T is shareable; `editview of T` is sendable when T is sendable. Pointers are neither. `memory.cell of T`, which allows mutation through read loans on one thread, is sendable but not shareable. Atomics, `sync.mutex of T` and the channel endpoints `sync.sender` and `sync.receiver` are shareable when their contents are sendable; `sync.readwritelock of T` is shareable when T is sendable and shareable, because several readers use the value at the same time. A closure is sendable when all its captures are, and shareable when all its captures are shareable and it has no edit captures. `pragma assume` asserts either property for a structure that holds pointers and is listed in the audit report.
+The properties are derived as follows.
+
+- Scalars and `string` are sendable and shareable.
+- A structure, tuple, array, optional or enumeration is sendable or shareable when all its components are, so the properties of a generic type follow from its type arguments.
+- `read T` and `view of T` are sendable and shareable when T is shareable. `edit T` and `editview of T` are sendable when T is sendable, and are never shareable.
+- A closure is sendable when all its captures are, and shareable when all its captures are shareable and it is not an editing closure. An erased function value is neither ([Section 4.11](#function-types){.xref}).
+- `dynamic of I` is sendable and shareable, and `editdynamic of I` is sendable, when the interface I requires that property of its conforming type, as in `interface job of T where T is sendable`; otherwise they are neither.
+- Pointers are neither.
+
+**Types built on pointers.** The compiler cannot derive either property for a type that holds pointers, such as a container that owns its elements through an allocator. Such a type states the property with `pragma assume`, which is an unchecked assertion listed in the audit report. `pragma assume sendable "reason"` asserts that the type is sendable whenever all its type arguments are sendable, and likewise for `shareable`. Another condition is written after `when` as pairs of a type parameter and a property: `pragma assume shareable when T sendable "reason"` makes the type shareable whenever its argument T is sendable. The library's types that hold pointers or system handles have the following properties; all other library types derive theirs from their components.
+
+| Types | Sendable when | Shareable when |
+|---|---|---|
+| `collections.list`, `map`, `set`, `deque`, `priorityqueue`, `fixedlist`, `pool`; `memory.box`; `memory.uninitialized`; `strings.text`; `io.bufferedreader` | all type arguments are sendable | all type arguments are shareable |
+| `memory.cell` | `T` is sendable | never, since it changes through read loans |
+| `memory.arena` | always | never, since it allocates through read loans |
+| `memory.shared` | never | never |
+| `memory.atomicshared` | `T` is sendable and shareable, and `A` is sendable | the same |
+| `memory.heapallocator`, `memory.fallibleheapallocator`, `atomics.atomic` | always | always |
+| `sync.mutex`, `sync.sender`, `sync.receiver` | `T` is sendable | `T` is sendable |
+| `sync.readwritelock` | `T` is sendable | `T` is sendable and shareable, because several readers use the value at the same time |
+| `sync.condition`, `sync.barrier`, `sync.semaphore`, `sync.once` | always, given their bounds | always, given their bounds |
+| `sync.guard`, `sync.readguard`, `sync.writeguard`, `threads.group` | never: they belong to the thread that created them | never |
+| `threads.handle` | `R` is sendable | `R` is sendable |
+| `io.stream`, `io.poller`, `filesystem.file`, `filesystem.directorylisting`, `network.tcplistener`, `network.tcpstream`, `network.udpsocket`, `process.child`, `hardware.register` | always | always, since every function that changes them takes an edit loan |
+| `gpu.device`, `gpu.devicebuffer`, `gpu.kernelmodule` | never: they are used on the thread that opened the device | never |
 
 **Threads.**
 
@@ -189,7 +214,7 @@ function main()
 
 The two closures edit different variables and read shared, immutable views, so the call is accepted. If both edited `leftsum`, the second closure would be rejected with `H0403`, as in [Section 5.12](#example-race){.xref}.
 
-**Memory model.** A program without data races, which every checked program is, behaves as if the operations of all threads were interleaved in some order consistent with each thread's program order. Atomic operations take an ordering from `atomics.ordering`: `relaxed`, `acquire`, `release`, `acquirerelease` and `sequential`, with the semantics of LLVM's monotonic, acquire, release, acq_rel and seq_cst orderings. Fences are `atomics.fence(ordering)`. Atomic types exist for integers up to 64 bits, `boolean` and pointers on every target, and for 128-bit integers where `target.hasfeature("atomic128")` holds. (G4)
+**Memory model.** A program without data races, which every checked program is, behaves as if the operations of all threads were interleaved in some order consistent with each thread's program order. Atomic operations take an ordering from `atomics.ordering`: `relaxed`, `acquire`, `release`, `acquirerelease` and `sequential`, with the semantics of LLVM's monotonic, acquire, release, acq_rel and seq_cst orderings. Fences are `atomics.fence(ordering)`. Atomic types exist for integers up to 64 bits, `boolean` and pointers on every target that can provide them, which [Appendix B](#feasibility){.xref} records as an assumption for every target in the matrix, and for 128-bit integers where `target.hasfeature("atomic128")` holds. A program that uses an atomic type its target cannot provide is rejected with `H0207`. (G4)
 
 **Thread-local storage.** A module-level variable declared with `pragma threadlocal` has one instance per thread. It follows the rule for all module-level variables ([Section 3.2.6](#binding-declarations){.xref}): checked code may only read it and lend it for reading, and only when its type is shareable, because a signal or interrupt handler running on the same thread reaches the same instance. Per-thread state that checked code changes is kept in locals and passed as parameters; `pragma threadlocal` serves unchecked code such as allocator caches.
 

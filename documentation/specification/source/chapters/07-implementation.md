@@ -49,7 +49,7 @@ The emitter is responsible for the parts of the target ABI that LLVM IR does not
 
 - **Calling conventions.** For `system` and the named conventions, the emitter classifies aggregate arguments and results according to each target's ABI document (for example, how a 24-byte structure is passed on x86-64 System V and on Windows x64) and emits the corresponding LLVM argument attributes. The `huros` convention passes small values in registers and is free to change between compiler releases.
 - **Residual checks.** Each check site becomes a comparison and a branch to a cold block that calls the runtime's trap entry with the trap code and a pointer to static location data. Overflow checks use LLVM's overflow intrinsics, so on most targets the check is a branch on the flag that the arithmetic instruction already set.
-- **Aliasing information.** An edit loan parameter is exclusive for the duration of the call, so it is marked `noalias`. A read loan parameter of a type without interior mutability cannot be modified during the call, so it is marked `noalias` and `readonly`. This information is derived from the rules of [Chapter 5](#safety){.xref} and is the reason exclusive access is cheaper than unrestricted aliasing, not more expensive. (G1)
+- **Aliasing information.** An edit loan parameter is exclusive for the duration of the call, and so is an editview parameter, which the caller moves or re-lends ([Section 5.5](#loans){.xref}); both are marked `noalias`. A read loan parameter of a type without interior mutability cannot be modified during the call, so it is marked `noalias` and `readonly`. This information is derived from the rules of [Chapter 5](#safety){.xref} and is the reason exclusive access is cheaper than unrestricted aliasing, not more expensive. (G1)
 - **Atomics, volatile access and inline assembly** map one to one to LLVM atomic instructions with the orderings of [Section 6.8](#concurrency){.xref}, volatile loads and stores, and LLVM inline assembly with constraint strings.
 
 ## Optimization {#optimization}
@@ -101,14 +101,14 @@ An importing module is recompiled only when the hash of an interface it uses cha
 
 ## Runtime support library {#runtime-support}
 
-Every program links a small runtime support library. It contains no garbage collector, no scheduler and no reflection data. Its parts are:
+A program links a small runtime support library, of which only the parts the program uses are included. It is not a runtime in the sense of goal G1: it contains no garbage collector, no scheduler, no reflection data and no threads, and it runs no code of its own. Every routine in it is called by code the compiler generated for an operation the program wrote, at a cost stated where the operation is specified, and a freestanding program can avoid every part except the builtins its operations need. Its parts are:
 
 - **start-up glue** for hosted executables: it records the command-line arguments and environment, reserves the main thread's result region if the program uses one, sets up the buffers of the standard streams, calls `main` and turns a failure of `main` into exit status 1;
 - **the trap path** described in [Section 6.13](#traps){.xref};
 - **compiler builtins**: routines for operations the hardware lacks, such as 128-bit division, `float128` arithmetic and floating-point emulation on processors without a floating-point unit;
 - **stack probes** for hosted targets and the stack limit check for freestanding targets.
 
-A freestanding program links only the builtins and a trap path that calls its trap handler. Each part is included only if the program uses it.
+A freestanding program links only the builtins it uses and a trap path that calls its trap handler.
 
 ## Reproducible builds {#reproducible-builds}
 

@@ -19,7 +19,7 @@ types:
       export structure layout
           export unsignedinteger size
           export unsignedinteger alignment
-    semantics: The size and alignment of a block; the alignment is a power of two.
+    semantics: The size and alignment of a block. Every allocator traps with `T0007` when given an alignment that is not a power of two.
   outofmemory:
     declaration: export structure outofmemory
     semantics: The failure type of allocators that report exhaustion.
@@ -118,10 +118,13 @@ functions:
     allocation: none
     safety: The loan holds the box.
     example: |
-      constant boxed = memory.box of string (memory.heap, "inside")
+      variable boxed = memory.box of string (memory.heap, "inside")
+      print(boxed.contents())
+      boxed.editcontents() = "replaced"
       print(boxed.contents())
     output: |
       inside
+      replaced
   - name: create
     signature: export function shared of (T, A) create(take A allocator, take T value) from allocator fails A.failure where T is unanchored, A is allocator
     semantics: Moves `value` into a new block with a reference count of one.
@@ -225,7 +228,7 @@ functions:
       forgotten
   - name: reinterpret
     signature: export function T reinterpret(take S value) where T is plain, S is plain
-    semantics: The bits of `value` as a T of the same size, written `memory.reinterpret of (T, S) (value)`, or `memory.reinterpret of T (value)` when the type of `value` is known. Both types must be `plain` ([Section 5.11](#unchecked){.xref}), so every byte is initialized and every bit pattern is a valid T. Different sizes are error `H0301`.
+    semantics: The bits of `value` as a T of the same size, written `memory.reinterpret of (T, S) (value)`, or `memory.reinterpret of T (value)` when the type of `value` is known. Both types must be `plain`, and every field of both must be visible where the call is written ([Section 5.11](#unchecked){.xref}), so every byte is initialized, every bit pattern is a valid T, and no private invariant can be forged. Different sizes, or a type with fields hidden from the caller, are error `H0301`.
     errors: none
     complexity: constant
     allocation: none
@@ -301,15 +304,17 @@ functions:
         signature: export unchecked function release(heapallocator source, pointer of unsignedinteger8 address, layout request)
       - name: resize
         signature: export unchecked function pointer of unsignedinteger8 resize(heapallocator source, pointer of unsignedinteger8 address, layout old, layout new) fails never
-    errors: none; exhaustion traps with `T0012`
+    errors: none; exhaustion traps with `T0012`, and an alignment that is not a power of two traps with `T0007`
     complexity: that of the system allocator
     allocation: the requested block
     safety: "`release` and `resize` require a block that the same allocator returned with the same layout and that has not been released."
     example: |
       constant request = memory.layout(size = 16, alignment = 8)
+      constant larger = memory.layout(size = 64, alignment = 8)
       constant block = memory.heap.allocate(request)
-      unchecked "block came from memory.heap with this layout and is released once"
-          memory.heap.release(block, request)
+      unchecked "block came from memory.heap with this layout and is resized and released once"
+          constant grown = memory.heap.resize(block, request, larger)
+          memory.heap.release(grown, larger)
       print("released")
     output: |
       released
@@ -321,15 +326,19 @@ functions:
         signature: export unchecked function release(fallibleheapallocator source, pointer of unsignedinteger8 address, layout request)
       - name: resize
         signature: export unchecked function pointer of unsignedinteger8 resize(fallibleheapallocator source, pointer of unsignedinteger8 address, layout old, layout new) fails outofmemory
-    errors: "`outofmemory` when the system has no memory to give."
+    errors: "`outofmemory` when the system has no memory to give; an alignment that is not a power of two traps with `T0007`."
     complexity: that of the system allocator
     allocation: the requested block
     safety: as for `heapallocator`
     example: |
       constant request = memory.layout(size = 64, alignment = 16)
+      constant larger = memory.layout(size = 128, alignment = 16)
       if constant block = memory.fallibleheap.allocate(request)
           unchecked "block came from memory.fallibleheap with this layout and is released once"
-              memory.fallibleheap.release(block, request)
+              if constant grown = memory.fallibleheap.resize(block, request, larger)
+                  memory.fallibleheap.release(grown, larger)
+              else
+                  memory.fallibleheap.release(block, request)
           print("allocated")
     output: |
       allocated
@@ -341,16 +350,20 @@ functions:
         signature: export unchecked function release(read arena source, pointer of unsignedinteger8 address, layout request)
       - name: resize
         signature: export unchecked function pointer of unsignedinteger8 resize(read arena source, pointer of unsignedinteger8 address, layout old, layout new) fails outofmemory
-    errors: "`outofmemory` when the storage is exhausted."
+    errors: "`outofmemory` when the storage is exhausted; an alignment that is not a power of two traps with `T0007`."
     complexity: constant
     allocation: none; the block is part of the arena's storage
     safety: as for `heapallocator`
     example: |
       variable storage = array of (unsignedinteger8, 64) (0)
       constant space = memory.arena(edit storage)
-      constant block = must space.allocate(memory.layout(size = 16, alignment = 8))
-      ignore(block)
-      print("{space.remaining() <= 48}")
+      constant request = memory.layout(size = 16, alignment = 8)
+      constant larger = memory.layout(size = 24, alignment = 8)
+      constant block = must space.allocate(request)
+      unchecked "block is the most recent block of space, with this layout"
+          constant grown = must space.resize(block, request, larger)
+          space.release(grown, larger)
+      print("{space.remaining() <= 40}")
     output: |
       true
   - name: copybytes

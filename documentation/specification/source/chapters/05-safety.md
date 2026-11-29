@@ -67,11 +67,19 @@ A **[loan]{.ix}** is temporary access to a place. A read loan permits reading; a
 
 **Exclusivity rule.** At every program point, for every place, either any number of read loans of overlapping places are live, or exactly one edit loan is live and the place is accessed only through it. A loan is **live** from its creation to the last use of any value that depends on it ([Section 5.6](#anchors){.xref}); its lifetime is computed by the compiler and never written. (G2, G3)
 
-**Overlap.** Two places overlap when one is a prefix of the other. Two different fields of one place do not overlap. Two elements of one place overlap unless both indices are compile-time constants with different values, so `edit values[0]` and `edit values[1]` may be passed together while `edit values[i]` and `edit values[j]` may not; `swapelements` and `splitat` cover the dynamic cases. The referent of a loan overlaps the place the loan was taken from.
+**Overlap.** Two places overlap when one is a prefix of the other. Two different fields of one place do not overlap, except in a structure with the `overlay` layout, whose fields all overlap each other ([Section 4.20](#layout){.xref}). Two elements of one place overlap unless both indices are compile-time constants with different values, so `edit values[0]` and `edit values[1]` may be passed together while `edit values[i]` and `edit values[j]` may not; `swapelements` and `splitat` cover the dynamic cases. The referent of a loan overlaps the place the loan was taken from.
 
-**Calls.** All arguments of a call are evaluated first, from left to right. An argument in `take` mode is then moved or copied into the callee. In `read` mode, an argument whose type is a view, an editview, `string`, a loan type, a `dynamic` type or a function type is passed by value: the callee receives its addresses, and the call makes no loan of the place that held it. Every other argument in `read` mode, and every argument in `edit` mode, is passed by a loan of its place. These loans are created after all arguments are evaluated, immediately before control enters the callee, and end when it returns unless the result depends on them. Two arguments of one call may not overlap if either is passed in `edit` mode (`H0404`).
+**Exclusive values.** An edit loan, an editview and an `editdynamic` value each grant access that no other value may grant at the same time. They are **exclusive values**: none of them is copyable, and neither is any type that contains one ([Section 4.6](#structure-types){.xref}).
 
-**Mutability.** An edit loan may be taken only of a place rooted in a `variable` or in an `edit` or `take` parameter, or of a place reached through an edit loan or an editview, whatever the binding that holds the loan or editview (`H0409`).
+**Calls.** All arguments of a call are evaluated first, from left to right. Each argument is then passed in one of the following ways.
+
+- In `take` mode, the argument is moved into the callee, or copied when its type is copyable.
+- In `read` mode, an argument of a copyable view, `string`, read loan, `dynamic` or erased function type is copied: the callee receives its addresses, and the call makes no loan of the place that held it. An exclusive value is not copied: it is moved, written `move place`, or **re-lent**, written `edit place`, which gives the callee an editview or edit loan of the same elements or referent for the duration of the call; a receiver of an exclusive type is re-lent without a marker. Any other argument in `read` mode is passed by a read loan of its place.
+- In `edit` mode, the argument is passed by an edit loan of its place.
+
+The loans of a call are created after all arguments are evaluated, immediately before control enters the callee, and end when it returns unless the result depends on them. Two arguments of one call may not overlap if either is passed in `edit` mode or re-lent; this includes a view coerced from the same value (`H0404`).
+
+**Mutability.** Assigning a place and taking an edit loan of it need a **mutable** place (`H0409`). A local declared with `variable`, an `edit` or `take` parameter, a parameter that received an exclusive value, and a variable captured for editing are mutable, and so are the fields and elements of a mutable place. The referent of an edit loan and the elements of an editview are mutable when the path that reaches the loan or editview starts at a local of the function, whatever its binding, or at one of the mutable parameters and captures above, and goes only through fields, elements, edit loans and editviews. A path through a read loan, a view, a `read`-mode parameter passed by a loan, or a variable captured for reading never gives a mutable place, even when it reaches an edit loan or editview: reading a value that holds an edit loan gives read access only.
 
 **Roots.** The **[roots]{.ix data-term="root of a place"}** of a place are the locals, parameters and captured variables whose values a write to the place can change. A place that does not go through a loan or an editview has one root: the name it starts from. A place that goes through a loan or an editview v also has as roots the roots of the place of every loan in the anchor set of v ([Section 5.6](#anchors){.xref}). After `constant slot = edit holder`, the place `slot.label` therefore has the roots `slot` and `holder`; in the same way, a `for edit` loop variable, an editview and a loan returned by a function with a `from` clause are rooted in the places they were taken from. Storing a value, and every other change of anchors, applies to all roots of a place (rules R6 and R8).
 
@@ -124,7 +132,7 @@ export function integer countwords(string text)
 
 Because `nexttoken` declares `from state.source`, each word depends on `text` and not on the loan of `state`, so the loop may call `nexttoken` again while the previous word is still in use.
 
-**Anchors that flow into edited places.** A function may store a value it receives into a place it edits, as `list.append` does, or into a value with **interior mutability** that it reads, as `memory.cell.store` does. A type has interior mutability when it contains `memory.cell` or one of the atomic and synchronization types of the `atomics` and `sync` modules; these are the only values that can change through a read loan, and the compiler recognizes them structurally. At a call, every root of every place passed in `edit` mode, and of every place with interior mutability passed in `read` mode, therefore gains the anchor sets of all argument values and of the callee when it is a closure; calling a closure that captures variables for editing counts as passing those variables in `edit` mode (rule R6). This is conservative and needs no annotation.
+**Anchors that flow into edited places.** A function may store a value it receives into a place it edits, as `list.append` does, or into a value with **interior mutability** that it reads, as `memory.cell.store` does. A type has interior mutability when it contains `memory.cell` or one of the atomic and synchronization types of the `atomics` and `sync` modules; these are the only values that can change through a read loan, and the compiler recognizes them structurally. At a call, every root of every place passed in `edit` mode or re-lent, and of every place with interior mutability passed in `read` mode, therefore gains the anchor sets of all argument values and of the callee when it is a closure; calling a closure that captures variables for editing counts as passing those variables in `edit` mode (rule R6). This is conservative and needs no annotation.
 
 Inside a function, a place rooted in a parameter or a captured variable outlives the function's locals, the loans the call made of its parameters and the region storage the function allocates. A value that depends on a loan of a local or on the loan of a parameter therefore cannot be stored there (`H0416`), and neither can a fresh value (`H0408`). Types through which several owners or endpoints share one value (`memory.shared`, `memory.atomicshared` and the channel endpoints of `sync`) require their contents to be `unanchored`, because a value stored through one owner can be reached through another that the anchors of the first do not constrain. Checked code never stores into a module-level variable ([Section 3.2.6](#binding-declarations){.xref}), and a value given to a thread that may outlive its creator must be `unanchored` ([Section 6.8](#concurrency){.xref}). (G2, G3)
 
@@ -172,7 +180,7 @@ Liveness is computed backward over the graph and the other components forward, t
 | R3 Move | A place moved from is full, is not an element, and no live loan overlaps it. Afterwards it is empty. | `H0401`, `H0406`, `H0411` |
 | R4 Lend for reading | The place is full and no live edit loan overlaps it. | `H0403` |
 | R5 Lend for editing | The place is full and mutable, and no live loan overlaps it. | `H0402`, `H0403`, `H0409` |
-| R6 Call | Arguments satisfy R3, R4 or R5 for their modes; no two arguments overlap if either is in `edit` mode, and no edit loan of the call overlaps a loan held by another argument's value. The result's anchors are those given in [Section 5.6](#anchors){.xref}. Every root of each place passed in `edit` mode, of each place with interior mutability passed in `read` mode, and of each variable that a called closure captures for editing, gains the anchors of every argument value and of the callee. | `H0404` |
+| R6 Call | Arguments satisfy R3, R4 or R5 for their modes; no two arguments overlap if either is in `edit` mode, and no edit loan of the call overlaps a loan held by another argument's value. The result's anchors are those given in [Section 5.6](#anchors){.xref}. Every root of each place passed in `edit` mode or re-lent, of each place with interior mutability passed in `read` mode, and of each variable that a called closure captures for editing, gains the anchors of every argument value and of the callee. | `H0404` |
 | R7 Return | With a `from` clause, the returned value's anchors are static or covered by the clause; without one, they are static, the caller's region, or the contents of parameters whose types contain a type parameter that occurs in the result type. They never include a loan of a local, including a `take` parameter, nor the loan of a parameter that the clause does not name. | `H0407`, `H0415` |
 | R8 Store | Storing a value into a place, and adding anchors to it by R6, adds the anchors to the anchor set of every root of the place. When a root is a parameter or a captured variable, the anchors may not include a loan of a local or the loan of a parameter, because the place outlives both. | `H0416` |
 | R9 Destroy | When a place is destroyed, no live loan overlaps it. | `H0405` |
@@ -263,7 +271,7 @@ No hardware capability is unavailable: inline assembly, arbitrary memory layouts
 
 ## Unchecked code {#unchecked}
 
-The following operations are allowed only in an **[unchecked]{.ix}** context: inside an `unchecked` block, or in the body of a function declared `unchecked function` when the operation is inside one of its own `unchecked` blocks.
+The following operations are allowed only in an **[unchecked]{.ix}** context, which is the inside of an `unchecked` block, in any function, including a function declared `unchecked function`.
 
 | Operation | Obligation the programmer takes on |
 |---|---|
@@ -273,13 +281,13 @@ The following operations are allowed only in an **[unchecked]{.ix}** context: in
 | `uncheckedelement(v, i)` | i is less than `v.length`. |
 | Calling a `foreign` function or using a `foreign` variable | The foreign code matches its declaration and upholds the guarantee. |
 | Calling an `unchecked function` | The preconditions in its `safety` documentation hold. |
-| Reading a field of an `overlay` structure | The bytes hold a valid value of that field's type. |
 | `assembly(...)` | The instructions respect the declared operands and clobbers, and the guarantee. |
 | Assigning a module-level variable, lending it for editing, moving out of it, or using one whose type is not shareable | No other use of the variable, by another thread, by an interrupt or signal handler, or through a loan that is still live, overlaps or runs concurrently with this one. |
 | Calling a `targetfeature` function without a matching feature test | The processor supports the features. |
-| `pragma assume`, `pragma stackcheck off` (declaration level) | The asserted property holds. |
 
-Reinterpreting the bits of a value is checked when both types are **[plain]{.ix}**: integer and floating-point types, vectors and arrays of plain types, and structures whose fields are plain and whose layout has no padding bytes. Every bit pattern of a plain type is a valid value and every byte of it is initialized, so `memory.reinterpret of (unsignedinteger32, float32) (1.5)` is checked code. Every other reinterpretation uses the unchecked function `memory.uncheckedreinterpret`, whose obligation is that every byte the result uses comes from an initialized byte of the source and that the result is a valid value of its type, including the loan rules for any storage it refers to ([Section 9.10](#library-memory){.xref}).
+Two declaration pragmas are **unchecked assertions** rather than operations: `pragma assume` and `pragma stackcheck off`. They may appear before any declaration they apply to, and they are audited like unchecked blocks: the audit report lists them with their reasons, and `build.unchecked = "deny"` rejects them.
+
+Reinterpreting the bits of a value is checked when both types are **[plain]{.ix}** and every field of both is visible at the call site. The plain types are the integer and floating-point types, vectors and arrays of plain types, and structures whose fields are plain and whose layout has no padding bytes. The visibility condition keeps checked code from forging a value of a type whose private fields carry an invariant that the type's module relies on. Every bit pattern of a plain type is a valid value and every byte of it is initialized, so `memory.reinterpret of (unsignedinteger32, float32) (1.5)` is checked code. Every other reinterpretation uses the unchecked function `memory.uncheckedreinterpret`, whose obligation is that every byte the result uses comes from an initialized byte of the source and that the result is a valid value of its type, including the loan rules for any storage it refers to ([Section 9.10](#library-memory){.xref}).
 
 **Audit surface.** Every unchecked construct is visible to tools:
 
@@ -740,6 +748,61 @@ error H0404 in exchange.huros at line 7, column 30
   help: use values.swapelements(i, j), which is correct when the indices are equal
 ```
 
+### Two editviews of one array {#example-exclusive}
+
+An editview is an exclusive value: it is moved or re-lent, never copied, and a re-lent argument counts as an edit argument for the overlap rule ([Section 5.5](#loans){.xref}). Passing the same editview twice would let `confuse` replace the element that `text` still refers to.
+
+```huros-reject
+enumeration Slot
+    number(integer value)
+    word(string text)
+
+function confuse(editview of Slot first, editview of Slot second)
+    match first[0]
+        case word(text)
+            second[0] = Slot.number(4096)
+            print(text)
+        else
+            pass
+
+function alias(editview of Slot slots)
+    confuse(edit slots, edit slots)
+```
+
+```diagnostic
+error H0404 in alias.huros at line 14, column 25
+  slots is re-lent for editing twice in one call
+
+  14 |     confuse(edit slots, edit slots)
+     |             ^^^^^^^^^^  ^^^^^^^^^^ both give exclusive access to the same elements
+
+  why: confuse could replace an element through second while reading it through first
+  help: split the elements with editsplitat and pass the two halves
+```
+
+```huros
+enumeration Slot
+    number(integer value)
+    word(string text)
+
+function confuse(editview of Slot first, editview of Slot second)
+    match first[0]
+        case word(text)
+            second[0] = Slot.number(4096)
+            print(text)
+        else
+            pass
+
+function main()
+    variable slots = [Slot.word("hello"), Slot.number(1)]
+    constant (front, back) = slots.editsplitat(1)
+    confuse(move front, move back)
+```
+
+```output
+hello
+```
+
 ### Reading before assignment {#example-uninitialized}
 
 ```huros-reject
@@ -815,7 +878,7 @@ error H0701 in increases.huros at line 5, column 12
   help: iterate over 1 until values.length and compare values[index] with values[index - 1]
 ```
 
-The rejected function also contains a real defect: on the last iteration it reads past the end. The accepted version below has no residual checks at all; both accesses are proved by the facts `1 <= index` and `index < values.length`.
+The rejected function also contains a real defect: on the last iteration it reads past the end. The accepted version below has no residual bounds checks; both accesses are proved by the facts `1 <= index` and `index < values.length`. The addition to `count` keeps its overflow check, which `pragma checks forbid bounds` allows.
 
 ```huros
 pragma checks forbid bounds

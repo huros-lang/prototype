@@ -64,9 +64,11 @@ functions:
     allocation: none
     safety: none
     example: |
-      print("{time.totalmilliseconds(time.seconds(2))}")
+      constant total = time.seconds(2) + time.milliseconds(3) +
+          time.microseconds(4000) + time.nanoseconds(5000000)
+      print("{time.totalmilliseconds(total)}")
     output: |
-      2000
+      2012
   - name: totalmilliseconds
     signature: export function integer64 totalmilliseconds(duration span)
     semantics: The duration in whole milliseconds, rounded toward zero.
@@ -87,10 +89,13 @@ functions:
     allocation: none
     safety: none
     example: |
-      constant total = time.seconds(1) + time.milliseconds(500)
-      print("{time.totalmilliseconds(total)}")
+      constant total = time.add(time.seconds(1), time.milliseconds(500))
+      constant rest = time.subtract(total, time.milliseconds(200))
+      print("{time.totalmilliseconds(total)} {time.totalmilliseconds(rest)}")
+      print("{time.totalmilliseconds(total - rest)}")
     output: |
-      1500
+      1500 1300
+      200
   - name: compare
     signature: export function order compare(duration first, duration second)
     semantics: Orders durations by length, which makes them `ordered`; `equals` makes them `equatable`.
@@ -102,8 +107,12 @@ functions:
     allocation: none
     safety: none
     example: |
+      print("{time.compare(time.seconds(1), time.milliseconds(999)) is greater}")
+      print("{time.equals(time.seconds(1), time.milliseconds(1000))}")
       print("{time.seconds(1) > time.milliseconds(999)}")
     output: |
+      true
+      true
       true
   - name: sleep
     signature: export function sleep(duration span)

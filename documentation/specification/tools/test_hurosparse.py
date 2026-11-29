@@ -226,6 +226,9 @@ class OperatorFamilies(unittest.TestCase):
     def test_float_alias(self):
         parse_statements("constant float x = 1.5\n")
 
+    def test_underscore_identifiers(self):
+        parse_statements("constant _ = 1\nconstant __1 = 2\n")
+
 
 if __name__ == "__main__":
     unittest.main()

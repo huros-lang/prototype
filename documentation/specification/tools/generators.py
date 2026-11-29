@@ -139,11 +139,19 @@ def known_function_names(data: dict) -> set[str]:
 
 def check_member_calls(parser, known: set[str], origin: str, code: str) -> None:
     for name, line in parser.member_calls:
-        if name not in known and name not in parser.declared_functions:
+        if name not in known and name not in parser.declared_functions and name not in parser.declared_variants:
             raise BuildError(f"{origin}: line {line} calls {name}, which neither the sample nor the library declares\n{code}")
 
 
+# The core layer's target module is usable without an import (Section 9.1).
+IMPLICIT_MODULES = {"target"}
+
+
 def check_library_references(parser, catalog: dict[str, set[str]], origin: str, code: str) -> None:
+    for alias, member, line in parser.module_references:
+        imported = alias in parser.imports or alias in IMPLICIT_MODULES
+        if alias in catalog and not imported and alias not in parser.local_names:
+            raise BuildError(f"{origin}: line {line} uses the module {alias}, which the sample does not import\n{code}")
     aliases = {alias: path for alias, path in parser.imports.items() if path in catalog}
     for alias, member, line in parser.module_references:
         if alias in aliases and member not in catalog[aliases[alias]]:
@@ -262,6 +270,25 @@ def layout_signature(signature: str, origin: str, expected_name: str | None = No
     return printed
 
 
+# Operator functions may be exercised through their operators instead of by name.
+OPERATOR_USES = {
+    "add": [r"\+"], "subtract": [r" - "], "multiply": [r"\*"], "divide": [r" / "], "remainder": [r" % "],
+    "negate": [r"-[a-z(]"], "equals": [r"==", r"!="], "compare": [r" < ", r" > ", r" <= ", r" >= "],
+}
+
+
+def check_example_coverage(module: dict, entry: dict) -> None:
+    """Every function an entry documents, other than create, is called by the entry's example."""
+    code = (entry.get("example") or "") + (entry.get("declarations") or "")
+    names = [entry["name"]] + [related_name(item) for item in entry.get("related", []) or []]
+    for name in dict.fromkeys(names):
+        if name == "create" or re.search(rf"\b{name}\s*\(|\b{name} of\b", code):
+            continue
+        if any(re.search(pattern, code) for pattern in OPERATOR_USES.get(name, [])):
+            continue
+        raise BuildError(f"stdlib {module['name']}.{entry['name']}: the example does not call {name}")
+
+
 def validate_example(module: dict, entry: dict, catalog: dict, known: set[str]) -> str:
     program = example_program(module, entry)
     try:
@@ -309,6 +336,7 @@ def render_type_entries(module: dict) -> str:
 def render_function_entry(module: dict, entry: dict, catalog: dict, known: set[str]) -> str:
     signature = layout_signature(entry["signature"], f"stdlib {module['name']}.{entry['name']}", entry["name"])
     validate_example(module, entry, catalog, known)
+    check_example_coverage(module, entry)
     facts = [
         ("Errors", entry["errors"]),
         ("Complexity", entry["complexity"]),
@@ -319,7 +347,9 @@ def render_function_entry(module: dict, entry: dict, catalog: dict, known: set[s
     if entry.get("declarations"):
         example = highlight.render_block("huros", example_program(module, entry).rstrip("\n"))
     else:
-        example = highlight.render_block("huros-fragment", entry["example"].rstrip("\n"))
+        extra = [name for name in dict.fromkeys(entry.get("imports", []) or []) if name != module["name"]]
+        label = "Huros statements" + (f"; also imports {', '.join(extra)}" if extra else "")
+        example = highlight.render_block("huros-fragment", entry["example"].rstrip("\n"), label)
     output = ""
     if entry.get("output"):
         output = highlight.render_block("output", entry["output"].rstrip("\n"))

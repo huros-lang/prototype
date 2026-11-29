@@ -154,6 +154,8 @@ functions:
       variable held = ready.lock()
       while not held.access()
           held = signal.wait(move held)
+      signal.notifyone()
+      signal.notifyall()
       print("ready")
     output: |
       ready
@@ -207,7 +209,8 @@ functions:
     allocation: none
     safety: Each guard holds a read loan of the lock.
     example: |
-      constant table = sync.readwritelock of integer (8)
+      constant table = sync.readwritelock of integer (7)
+      table.writelock().writing() += 1
       constant first = table.readlock()
       constant second = table.readlock()
       print("{first.reading() + second.reading()}")
@@ -225,9 +228,8 @@ functions:
     safety: The loan cannot outlive the guard, so the value is never reached without the lock.
     example: |
       constant table = sync.readwritelock of integer (1)
-      variable held = table.writelock()
-      held.writing() += 1
-      print("{held.writing()}")
+      table.writelock().writing() += 1
+      print("{table.readlock().reading()}")
     output: |
       2
   - name: create
@@ -302,7 +304,10 @@ functions:
     safety: none
     imports: [memory]
     example: |
-      constant ends = sync.openchannel of integer (1, memory.heap)
+      constant ends = sync.openchannel of integer (2, memory.heap)
+      must ends.0.send(5)
+      print("{must ends.1.receive()}")
       print("{(must ends.1.tryreceive()) is none}")
     output: |
+      5
       true

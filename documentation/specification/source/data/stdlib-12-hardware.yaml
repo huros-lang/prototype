@@ -11,7 +11,7 @@ types:
     semantics: A device register at a fixed address. Every load and store is a volatile access of exactly the width of T, never merged, split or removed.
   registervalue:
     declaration: export interface registervalue of T
-    semantics: Satisfied by `unsignedinteger8`, `unsignedinteger16`, `unsignedinteger32`, `unsignedinteger64` and structures with `pragma layout bits` of those widths.
+    semantics: Satisfied by `unsignedinteger8`, `unsignedinteger16`, `unsignedinteger32`, `unsignedinteger64` and structures with `pragma layout bits` of those widths whose fields are integers and booleans, so that every bit pattern a device returns is a valid value.
   interruptstate:
     declaration: export structure interruptstate
     semantics: Whether interrupts were enabled, as returned by `disableinterrupts`.
@@ -112,6 +112,7 @@ functions:
     safety: none
     example: |
       hardware.memorybarrier()
+      hardware.instructionbarrier()
   - name: cyclecount
     signature: export function unsignedinteger64 cyclecount()
     semantics: The processor's cycle or time-stamp counter, where the target has one readable at the program's privilege level; zero otherwise.

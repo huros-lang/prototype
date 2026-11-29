@@ -149,7 +149,7 @@ def highlight_toml(code: str) -> str:
     return "\n".join(rendered)
 
 
-def render_block(language: str, code: str) -> str:
+def render_block(language: str, code: str, label: str | None = None) -> str:
     check_line_lengths(language, code)
     if language.startswith("huros"):
         body = highlight_huros(code)
@@ -157,7 +157,8 @@ def render_block(language: str, code: str) -> str:
         body = highlight_toml(code)
     else:
         body = html.escape(code)
-    label = huros_label(code) if language == "huros" else LABELS.get(language, "")
+    if label is None:
+        label = huros_label(code) if language == "huros" else LABELS.get(language, "")
     css = "reject" if "reject" in language or language == "huros-invalid" else language
     caption = f'<div class="code-label">{html.escape(label)}</div>' if label else ""
     return f'<div class="code-block code-{css}">{caption}<pre>{body}</pre></div>'

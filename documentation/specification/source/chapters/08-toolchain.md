@@ -95,12 +95,12 @@ huros run --profile release examples/server.huros -- --verbose
 
 ## huros test {#tool-test}
 
-`huros test` compiles the package with its tests, which are functions marked `pragma test`, together with the examples of its documentation, and runs them. On hosted targets each test runs in its own process, so a trap fails one test and the others still run. A test passes when it returns normally, or, if it declares `fails`, when it returns without failure. A documentation example passes when it compiles, runs without a trap, and prints exactly its `output` field when it has one. For freestanding targets, tests run in the emulator configured for the target and a trap ends the run.
+`huros test` compiles the package with its tests, which are functions marked `pragma test`, together with the examples of its documentation, and runs them. On hosted targets each test runs in its own process, so a trap fails one test and the others still run. A test passes when it returns normally, or, if it declares `fails`, when it returns without failure. A documentation example passes when it compiles, runs without a trap, and prints exactly its `output` field when it has one. For a target other than the host, each test executable is run by the target's **runner**: a command line from the `runners` table of the manifest, or else the default that the target's support package records, such as `qemu-riscv64 {executable}` for a RISC-V Linux target or a QEMU system emulator command line for a freestanding target. For freestanding targets a trap ends the run.
 
 | Option | Argument | Default | Meaning |
 |---|---|---|---|
 | `--filter` | text | none | Run only tests whose qualified name contains the text. |
-| `--target` | a target identifier | the host | Run under the target's configured runner. |
+| `--target` | a target identifier | the host | Run the tests with the target's runner. |
 | `--profile` | a profile name | `debug` | Build profile. |
 | `--documentation` | `on` or `off` | `on` | Include documentation examples. |
 
@@ -259,6 +259,10 @@ resultregion = 8388608              # bytes for the main thread's result region;
 compiletimelimit = 100000000        # operations allowed in one compile-time evaluation
 targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-musl"]
 
+# Commands that run test executables of other targets; {executable} is the file.
+[runners]
+"riscv64gc-unknown-linux-gnu" = "qemu-riscv64 {executable}"
+
 # A profile table changes a built-in profile or defines a new one.
 [profile.release]
 optimize = "speed"                  # "none", "speed" or "size"
@@ -287,6 +291,7 @@ lto = "thin"                        # "off", "thin" or "full"
 | `build.resultregion` | integer | 8388608 on hosted targets, 0 on freestanding targets | no | Result region size of the main thread, in bytes. |
 | `build.compiletimelimit` | integer | 100000000 | no | Operation limit for compile-time evaluation. |
 | `build.targets` | array of target identifiers | the host | no | Targets compiled when `--target` is not given. |
+| `runners.TARGET` | string, a command line | the target support package's runner | no | Command that runs a test executable of TARGET; `{executable}` is replaced by its path. |
 | `profile.NAME.optimize` | `"none"`, `"speed"` or `"size"` | per profile | no | Optimization goal. |
 | `profile.NAME.debuginfo` | `"none"`, `"lines"` or `"full"` | per profile | no | Debug information. |
 | `profile.NAME.lto` | `"off"`, `"thin"` or `"full"` | per profile | no | Link-time optimization. |
@@ -382,7 +387,7 @@ When the lockfile exists and agrees with the manifests, commands use it as is. W
 | `H0311` | Format specification does not apply to the type. |
 | `H0312` | Integer vector arithmetic outside `wrapping` or `saturating`. |
 | `H0313` | Feature name that the compilation target does not define. |
-| `H0314` | Module-level constant whose type has interior mutability. |
+| `H0314` | Module-level constant or compile-time result whose type has interior mutability or contains an exclusive value. |
 | `H0315` | Compile-time argument outside the range the function allows. |
 | `H0316`, `H0317`, `H0318` | Not evaluable at compile time; compile-time limit exceeded; trap during compile-time evaluation. |
 | `H0401` | Use of a moved value. |

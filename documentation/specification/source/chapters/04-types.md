@@ -13,6 +13,7 @@ Types fall into the following families.
 | Unit and empty | `nothing`, `never` | [4.5](#unit-types){.xref} |
 | Declared | structures, enumerations | [4.6](#structure-types){.xref}, [4.7](#enumeration-types){.xref} |
 | Sequences | `array of (T, N)`, `view of T`, `editview of T` | [4.8](#sequence-types){.xref} |
+| Ranges | `range of T` | [4.9](#range-types){.xref} |
 | Products and sums | `tuple of (...)`, `optional of T`, `outcome of (T, E)` | [4.9](#tuple-types){.xref}, [4.10](#optional-types){.xref} |
 | Callables | function types and closures | [4.11](#function-types){.xref} |
 | Access | `read T`, `edit T` | [4.12](#loan-types){.xref} |
@@ -71,7 +72,7 @@ A **`character`** is one Unicode scalar value.
 
 ## Structures {#structure-types}
 
-A structure value owns its fields. A structure is **copyable**, meaning that assignment and argument passing copy it bit for bit, when every field is copyable and its module declares no `cleanup` function for it ([Section 6.2](#initialization){.xref}). Otherwise a structure is moved, and leaving a named place requires `move`. Copying is never expensive by surprise: warning `W0302` reports an implicit copy of a value larger than 256 bytes. (G1, G2)
+A structure value owns its fields. A structure is **copyable**, meaning that assignment and argument passing copy it bit for bit, when every field is copyable and its module declares no `cleanup` function for it ([Section 6.2](#initialization){.xref}). Edit loans, editviews and `editdynamic` values are never copyable, because each grants exclusive access ([Section 5.5](#loans){.xref}). Otherwise a structure is moved, and leaving a named place requires `move`. Copying is never expensive by surprise: warning `W0302` reports an implicit copy of a value larger than 256 bytes. (G1, G2)
 
 ## Enumerations {#enumeration-types}
 
@@ -91,13 +92,17 @@ An enumeration value is exactly one of its variants. The set of variants is clos
 
 An array, `collections.list` or `strings.text` place passed where a view is expected is coerced to a view of its elements, and an editable place passed where an editview is expected is coerced to an editview ([Section 4.18](#conversions){.xref}). Library collections provide indexing by declaring the functions `elements` and `editelements`, which return a view and an editview; indexing such a value indexes that view.
 
+## Ranges {#range-types}
+
+`range of T` is the type of `a until b` and `a to b` when T is an integer type or `character`; the two bounds have type T ([Section 4.17](#inference){.xref}). A range is copyable and holds its bounds and whether the upper bound is included. It is iterable, yielding each value from the lower bound upward, and a range whose upper end lies below its lower bound is empty, so `5 until 2` yields nothing. A range of an unsigned integer type used as an index of an array, view, editview or string selects the elements or bytes in it, and the selection must lie within the length (`T0001`).
+
 ## Tuples {#tuple-types}
 
 `tuple of (A, B, ...)` holds two or more values. A tuple literal is a parenthesized list of at least two expressions. Elements are selected with `.0`, `.1` and so on, or split by a declaration such as `constant (low, high) = bounds`.
 
 ## Optional and outcome {#optional-types}
 
-`optional of T` holds either a value of T or `none`. A value of T is coerced to `optional of T` where the optional is expected. The contained value is reached with a binding condition, `match`, `try`, `must` or `else` ([Section 6.3](#errors){.xref}); there is no other way to read it, so an absent value is never used as a present one. (G2)
+`optional of T` has two variants: `present(T)`, which holds a value of T, and `none`. A value of T is coerced to `optional of T` where the optional is expected, and a `match` on an optional uses the patterns `present(name)` and `none`. The contained value is reached with a binding condition, `match`, `try`, `must` or `else` ([Section 6.3](#errors){.xref}); there is no other way to read it, so an absent value is never used as a present one. (G2)
 
 `outcome of (T, E)` is the result of calling a function declared with `fails E` without handling the failure at the call. It has the variants `success(T)` and `failure(E)`.
 
@@ -105,13 +110,13 @@ An array, `collections.list` or `strings.text` place passed where a view is expe
 
 `function Result (First, Second)` is the type of a callable value that takes arguments of types First and Second and returns Result. Parameter types may carry modes, as in `function (edit Buffer)`, and the type may carry a `fails` clause.
 
-Every nested function and anonymous function that captures variables is a **closure** with its own anonymous type ([Section 6.5](#closures){.xref}). A closure satisfies the bound written as its function type, so generic code that accepts `F where F is function boolean (read T, read T)` is specialised for each closure and the call can be inlined. A closure is also coerced to the erased form `function Result (First, Second)`, which is two addresses: the code and the closure's captured state. An erased function value depends on the storage of the closure it came from, so it is tracked by anchors like any other loan. A function declared at module level is a value of function type that captures nothing and depends on no storage.
+Every nested function and anonymous function that captures variables is a **closure** with its own anonymous type ([Section 6.5](#closures){.xref}). A closure satisfies the bound written as its function type, so generic code that accepts `F where F is function boolean (read T, read T)` is specialised for each closure and the call can be inlined. A closure is also coerced to the erased form `function Result (First, Second)`, which is two addresses: the code and the closure's captured state. An erased function value depends on the storage of the closure it came from, so it is tracked by anchors like any other loan. Only a closure that is not an editing closure can be coerced to its erased form ([Section 6.5](#closures){.xref}), so an erased function value never grants exclusive access: it is copyable and can be called through a read loan. Because its type does not show what the closure captured, an erased function value is neither sendable nor shareable; code that passes closures to other threads uses a generic parameter, which keeps the closure's own type. A function declared at module level is a value of function type that captures nothing and depends on no storage.
 
 ## Loans {#loan-types}
 
 `read T` and `edit T` are the types of **[loans]{.ix data-term="loan"}**: temporary access to a value of type T stored in a place owned by someone else. A parameter written `edit Buffer target` has the loan type `edit Buffer`. Loan types may also appear as the result type of a function with a `from` clause, as the type of a local `constant`, as the type of a field, and as a type argument, as in `optional of read Entry`. A loan is used like the value it refers to: fields are selected through it, operators apply to the referent, and a copyable referent is copied when a value is needed. An `edit` loan may be assigned to, which replaces the referent. A loan is never null and never outlives its place ([Chapter 5](#safety){.xref}).
 
-A `read` loan of a `read` loan is the inner loan itself: `read read T` is `read T`, so a parameter of type A in the default `read` mode, with A a loan type `read T`, receives that loan. This is what lets a loan type such as `read memory.arena` satisfy an interface whose functions take the conforming type in `read` mode ([Section 9.10](#library-memory){.xref}).
+A read loan of a place that holds an edit loan gives read access only, as `read T` does ([Section 5.5](#loans){.xref}). A `read` loan of a `read` loan is the inner loan itself: `read read T` is `read T`, so a parameter of type A in the default `read` mode, with A a loan type `read T`, receives that loan. This is what lets a loan type such as `read memory.arena` satisfy an interface whose functions take the conforming type in `read` mode ([Section 9.10](#library-memory){.xref}).
 
 ## Pointers {#pointer-types}
 
@@ -170,7 +175,7 @@ Type inference in Huros is local: it never crosses a function boundary except th
 4. **Indices and ranges.** An index expects `unsignedinteger`, so `values[0]` is accepted; an index whose type is determined otherwise must be an unsigned integer type. The two bounds of a range are typed like the operands of rule 3, and a range used as an index expects `unsignedinteger` bounds.
 5. **Defaults.** An integer literal without an expected type is `integer`, a floating-point literal is `float64`, and a string literal is `string`.
 6. **Result types.** A function that is not exported, not an interface member and not foreign may omit its result type. Its result type is then the type of the values of its `return` statements, which must all have the same type, or `nothing` when no `return` carries a value; `main` and nested functions follow this rule. In an exported function, an interface member and a foreign function, an omitted result type means `nothing` and is never inferred, so the signature alone fixes the type; returning a value from such a function is error `H0304`, as is an exported constant without a type. A function that is part of a recursive cycle of calls within its module must state its result type (`H0303`), because its type would otherwise depend on itself. `fails` and `from` clauses are never inferred.
-7. **Generic arguments.** At a call of a generic function, type arguments are found by matching parameter types against argument types from left to right, skipping the arguments whose types need an expected type, such as literals, `none` and anonymous functions; those arguments are then typed with the parameter types found, and the expected result type is used last. A parameter still undetermined is error `H0310`; `f of integer (...)` supplies arguments explicitly.
+7. **Generic arguments.** At a call of a generic function, type arguments are found by matching parameter types against argument types from left to right, skipping the arguments whose types need an expected type, such as literals, `none` and anonymous functions; those arguments are then typed with the parameter types found, and the expected result type is used last. A type parameter that is still undetermined, and that occurs in the types of skipped arguments, takes the types that rule 5 gives those arguments, which must agree and satisfy its bounds; so `print("comma")` prints a `string` and `math.absolute(-5)` works on an `integer`. A parameter still undetermined after that is error `H0310`; `f of integer (...)` supplies arguments explicitly.
 8. **Separate compilation.** Inference never needs another module's function bodies: everything an importer relies on is a declared signature recorded in the module's interface file ([Section 7.10](#interface-files){.xref}). The inferred result type of a non-exported function is never visible outside its module, so changing it cannot affect another module.
 
 ## Conversions {#conversions}
@@ -243,9 +248,9 @@ The size of a scalar is its storage size, and its alignment in the Huros layout 
 | `system` | declaration order | as the target's ABI specifies | as the target's ABI specifies | allowed |
 | `packed` | declaration order | none | 1 | not allowed for fields with alignment above 1 (`H0412`) |
 | `bits` | declaration order, from bit 0 | none; total width rounded up to 8, 16, 32, 64 or 128 bits | the size of that integer | not allowed (`H0412`) |
-| `overlay` | every field at offset 0 | size is the largest field size rounded up to the largest alignment | largest field alignment | allowed for writing; reading any field requires `unchecked` |
+| `overlay` | every field at offset 0 | size is the largest field size rounded up to the largest alignment | largest field alignment | allowed; the fields overlap each other |
 
-The Huros layout is fully specified, so it is the same for every conforming compiler on a given target, and it minimises padding without the programmer reordering fields (G1, G4). The `system` layout matches the platform's foreign function ABI and is required for structures passed to foreign code. In the `bits` layout the structure behaves as one unsigned integer of the rounded width, stored in the target's byte order; the first field occupies the least significant bits. Its fields must be integers, `boolean` (one bit) or enumerations with a representation, and unused bits must be declared as explicit fields.
+The Huros layout is fully specified, so it is the same for every conforming compiler on a given target, and it minimises padding without the programmer reordering fields (G1, G4). The `system` layout matches the platform's foreign function ABI and is required for structures passed to foreign code. In the `bits` layout the structure behaves as one unsigned integer of the rounded width, stored in the target's byte order; the first field occupies the least significant bits. Its fields must be integers, `boolean` (one bit) or enumerations with a representation, and unused bits must be declared as explicit fields. In the `overlay` layout every field must be plain ([Section 5.11](#unchecked){.xref}), so the bytes read through any field form a valid value of it. An overlay value is constructed by naming exactly one field; the bytes that field does not cover are set to zero, so every byte is always initialized. Reading, assigning and lending any field is then checked code, the fields of one value overlap each other for the loan rules, and an overlay has nothing to destroy.
 
 <!-- generate: layout-figures -->
 
