@@ -151,6 +151,6 @@ functions:
     allocation: none
     safety: none
     example: |
-      print("{unicode.displaywidth("日本")}")
+      print("{unicode.displaywidth("\u{65E5}\u{672C}")}")
     output: |
       4

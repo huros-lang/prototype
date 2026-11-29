@@ -4,7 +4,7 @@ availability: device functions on `nvptx64-nvidia-cuda`; host functions on hoste
 depends: [memory]
 summary: Thread indices, barriers and race-free outputs for GPU kernels, and device memory and kernel launch for host programs.
 description: |
-  Kernels are Huros functions with `pragma callingconvention ptxkernel`, compiled for the `nvptx64-nvidia-cuda` target to PTX text, which the host embeds with `embedfile` and loads at run time; the NVIDIA driver compiles PTX for the installed GPU ([Section 6.8](#concurrency){.xref}). The host functions call the NVIDIA driver library, loaded when `opendevice` is first called; the program does not link against it.
+  Kernels are Huros functions with `pragma callingconvention ptxkernel`, compiled for the `nvptx64-nvidia-cuda` target to PTX text, which the host embeds with `embedfile` and loads at run time; the NVIDIA driver compiles PTX for the installed GPU ([Section 6.8](#concurrency){.xref}). The host functions call the NVIDIA driver library, loaded when `opendevice` is first called; the program does not link against it. The examples of `loadmodule` and `launch` embed `kernels.ptx`, a file produced by compiling kernels such as the `scale` kernel of the `mine` example with `huros compile --target nvptx64-nvidia-cuda`, which must be present in the package's `source` directory.
 types:
   outputview:
     declaration: export structure outputview of T
@@ -14,10 +14,10 @@ types:
     semantics: An open GPU and its driver context. Host only.
   devicebuffer:
     declaration: export structure devicebuffer of T
-    semantics: Memory on the device for a number of T values, released when the buffer is destroyed. Host only.
+    semantics: Memory on the device for a number of T values, released when the buffer is destroyed. It holds a read loan of its device, so it cannot outlive the device's driver context. Host only.
   kernelmodule:
     declaration: export structure kernelmodule
-    semantics: A loaded PTX module. Host only.
+    semantics: A loaded PTX module. It holds a read loan of its device. Host only.
   error:
     declaration: |
       export enumeration error
@@ -29,9 +29,17 @@ types:
     semantics: Failures reported by the driver.
 functions:
   - name: globalindex
-    signature: export function unsignedinteger32 globalindex()
-    semantics: The index of the calling thread across the whole grid in the first dimension. `threadindex`, `blockindex`, `blockdimension` and `griddimension` give the components it is computed from.
-    related: [threadindex, blockindex, blockdimension, griddimension]
+    signature: export function unsignedinteger globalindex()
+    semantics: "The position of the calling thread in the whole launch, counting through all three dimensions. With thread index (tx, ty, tz), block index (bx, by, bz), block dimensions (dx, dy, dz) and grid dimensions (gx, gy, gz), it is ((bz \u00d7 gy + by) \u00d7 gx + bx) \u00d7 dx \u00d7 dy \u00d7 dz + (tz \u00d7 dy + ty) \u00d7 dx + tx, so distinct threads of one launch have distinct global indices; the value fits in the 64 bits of `unsignedinteger` on this target. `threadindex`, `blockindex`, `blockdimension` and `griddimension` return the components as arrays of three `unsignedinteger32` values."
+    related:
+      - name: threadindex
+        signature: export function array of (unsignedinteger32, 3) threadindex()
+      - name: blockindex
+        signature: export function array of (unsignedinteger32, 3) blockindex()
+      - name: blockdimension
+        signature: export function array of (unsignedinteger32, 3) blockdimension()
+      - name: griddimension
+        signature: export function array of (unsignedinteger32, 3) griddimension()
     errors: none
     complexity: constant
     allocation: none
@@ -55,8 +63,9 @@ functions:
     complexity: constant
     allocation: none
     safety: none
-    example: |
-      function scale(view of float32 input, take gpu.outputview of float32 output) comment the parameters of a kernel
+    declarations: |
+      pragma callingconvention ptxkernel
+      export function scale(view of float32 input, take gpu.outputview of float32 output)
           constant slot = output.mine()
           slot = input[gpu.globalindex()] * 2.0
   - name: opendevice
@@ -72,7 +81,7 @@ functions:
       else
           print("no GPU")
   - name: allocatebuffer
-    signature: export function devicebuffer of T allocatebuffer(read device card, unsignedinteger count) fails error where T is copyable
+    signature: export function devicebuffer of T allocatebuffer(read device card, unsignedinteger count) from card fails error where T is copyable
     semantics: Device memory for `count` values. Host only.
     errors: "`outofmemory`."
     complexity: the driver's allocation time
@@ -97,7 +106,7 @@ functions:
           variable buffer = must card.allocatebuffer of float32 (4)
           must buffer.upload([1.0, 2.0, 3.0, 4.0])
   - name: loadmodule
-    signature: export function kernelmodule loadmodule(read device card, view of unsignedinteger8 image) fails error
+    signature: export function kernelmodule loadmodule(read device card, view of unsignedinteger8 image) from card fails error
     semantics: Loads PTX text, such as a file embedded with `embedfile`. Host only.
     errors: "`invalidimage` when the driver rejects the text."
     complexity: the driver's compilation time
@@ -113,7 +122,7 @@ functions:
     errors: "`launchfailed` with the driver's code."
     complexity: constant for the launch; the kernel runs asynchronously until `synchronize`
     allocation: none
-    safety: The kernel exists in the module, and `arguments` holds, in order, the addresses of values whose types and layouts match the kernel's parameters exactly; device buffers passed to it stay alive until `synchronize` returns.
+    safety: The kernel exists in the module; `arguments` holds, in order, the addresses of values whose types and layouts match the kernel's parameters exactly; the device memory given to each `outputview` parameter overlaps no memory given to any other parameter of the launch, and is not used by another launch until `synchronize` returns; and every device buffer passed to the kernel stays alive until `synchronize` returns.
     example: |
       if constant card = gpu.opendevice(0)
           constant code = must card.loadmodule(embedfile("kernels.ptx"))

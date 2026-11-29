@@ -35,10 +35,11 @@ A **[function]{.ix}** declaration has a header and a body. The header has the fo
 
 ```ebnf
 function-header = "function" [ type ] identifier "(" [ parameters ] ")"
-                  [ "take" names ] [ "from" source-paths ] [ "fails" type ] [ "where" constraints ] ;
+                  [ "take" names ] [ "from" source-paths ]
+                  [ "fails" type ] [ "where" constraints ] ;
 ```
 
-The result type comes before the name, as in the seed sample. When the word after `function` is an identifier immediately followed by `(`, it is the name and the result type is omitted; otherwise a type is read first. An omitted result type is inferred ([Section 4.17](#inference){.xref}).
+The result type comes before the name, as in the seed sample. When the word after `function` is an identifier immediately followed by `(`, it is the name and the result type is omitted; otherwise a type is read first. An omitted result type is inferred, except in an exported function, an interface member and a foreign function, where it means `nothing` ([Section 4.17](#inference){.xref}).
 
 A **parameter** is an optional mode, a type, a name and an optional default value. The mode states how the function accesses the argument ([Section 5.5](#loans){.xref}).
 
@@ -182,7 +183,9 @@ label = "items"
 count += limit
 ```
 
-At module level, the initializer of a `constant` or `variable` is evaluated at compile time. A module-level `variable` must have a type that synchronizes its own access, such as `atomics.atomic of integer`; any other module-level variable may be accessed only in `unchecked` code ([Section 6.8](#concurrency){.xref}).
+At module level, the initializer of a `constant` or `variable` is evaluated at compile time. A module-level `constant` is placed in read-only storage, so its type may not have interior mutability ([Section 5.6](#anchors){.xref}); otherwise the declaration is error `H0314`.
+
+**Module-level variables.** Every thread, every interrupt handler and every signal handler can name a module-level `variable`, and the compiler cannot see all the functions that use it at a given time. Checked code may therefore only read a module-level variable and lend it for reading, and only when its type is shareable ([Section 6.8](#concurrency){.xref}). Types such as `atomics.atomic of integer` and `sync.mutex of T` are shareable and change only through their own synchronized functions, which take read loans, so they are the usual types of module-level variables. Assigning a module-level variable, lending it for editing, moving out of it, and any use of one whose type is not shareable require an `unchecked` context ([Section 5.11](#unchecked){.xref}). The rule is the same for variables with `pragma threadlocal` and inside interrupt handlers.
 
 ### Foreign declarations {#foreign-declarations}
 
@@ -191,7 +194,8 @@ At module level, the initializer of a `constant` or `variable` is evaluated at c
 ```huros
 pragma linkname "write"
 pragma callingconvention system
-foreign function integer systemwrite(integer32 descriptor, pointer of unsignedinteger8 data, unsignedinteger count)
+foreign function integer systemwrite(integer32 descriptor, pointer of unsignedinteger8 data,
+        unsignedinteger count)
 ```
 
 ## Statements {#statements}
@@ -308,9 +312,9 @@ Literals, names, parenthesized expressions, tuple literals such as `(count, name
 
 ### Calls and construction {#calls}
 
-A call lists positional arguments, then named arguments of the form `name = value`. Arguments are evaluated from left to right. Loans for `read` and `edit` arguments are created after all argument values have been computed, immediately before control enters the callee, so `items.append(items.length)` is accepted ([Section 5.5](#loans){.xref}).
+A call lists positional arguments, then named arguments of the form `name = value`. Arguments are evaluated from left to right. Loans for `read` and `edit` arguments are created after all argument values have been computed, immediately before control enters the callee, so `items.append(items.length())` is accepted ([Section 5.5](#loans){.xref}).
 
-A call of the form `x.f(arguments)` calls `f(x, arguments)`. The name `f` is looked up first among the functions of the module that declares the type of `x`, then among the names in scope. The receiver `x` is passed in the mode of the first parameter of `f` without a marker; this is the only place where a mode is implied. (G3)
+A call of the form `x.f(arguments)` calls `f(x, arguments)`. The name `f` is looked up first among the functions of the module that declares the type of `x`, then among the names in scope. The receiver `x` is passed in the mode of the first parameter of `f` without a marker. This, and a temporary passed to an `edit` parameter ([Section 3.4.3](#access-markers){.xref}), are the only places where a mode is not written. (G3)
 
 A **[type call]{.ix}** constructs a value: `Point(x = 1.0, y = 2.0)` builds a structure, and a type whose module declares an exported function named `create` returning that type is constructed by that function, as in `list of integer (memory.heap)`. Trailing type arguments that are omitted are inferred from the arguments.
 
@@ -345,7 +349,7 @@ function main()
 
 ### Operators {#operators}
 
-Arithmetic, bitwise and comparison operators apply to the types listed in [Section 4.19](#arithmetic){.xref}. Two rules remove the usual precedence puzzles: an arithmetic operator and a bitwise operator, or two different bitwise operators, cannot appear in one expression without parentheses (`H0104`); and `and` and `or` cannot be mixed without parentheses (`H0102`). Comparisons do not chain (`H0103`). `x is name` tests whether an enumeration, optional or outcome value is the named variant, and `x is none` tests for absence.
+Arithmetic, bitwise and comparison operators apply to the types listed in [Section 4.19](#arithmetic){.xref}. Two rules remove the usual precedence puzzles: an arithmetic operator and a bitwise operator, or two different bitwise operators, cannot appear in one expression without parentheses (`H0104`), where the prefix `~` counts as bitwise and the prefix `-` as arithmetic; and `and` and `or` cannot be mixed without parentheses (`H0102`). Comparisons do not chain (`H0103`). `x is name` tests whether an enumeration, optional or outcome value is the named variant, and `x is none` tests for absence.
 
 `a to b` and `a until b` form inclusive and half-open ranges of integers or characters. A range used as an index selects a view.
 
@@ -358,7 +362,7 @@ The table lists operators from the strongest binding to the weakest.
 | 1 | call `f(...)`, index `a[...]`, member `a.b`, type arguments `t of ...` | left | postfix |
 | 2 | `move`, `read`, `edit` | prefix | operand is a place |
 | 3 | `try`, `must` | prefix | apply to the whole postfix expression that follows |
-| 4 | `-` (negation), `~` (complement) | prefix | |
+| 4 | `-` (negation), `~` (complement) | prefix | `~` counts as bitwise and `-` as arithmetic for the mixing rule; `-` before a literal forms a negative literal |
 | 5 | `*`, `/`, `%` | left | arithmetic |
 | 6 | `+`, `-` | left | arithmetic |
 | 5 and 6 | `&`, `\|`, `^` chains; `<<`, `>>` | left; shifts do not associate | bitwise; a bitwise operation may not share an expression with arithmetic or with another bitwise operator |
@@ -395,7 +399,7 @@ A pragma in a position its scope does not allow, an unknown pragma name, or an i
 | Pragma | Scope | Arguments | Effect |
 |---|---|---|---|
 | `module` | module | a module-capable pragma (`checks`, `floatingpoint`) and its arguments | Applies the pragma to every declaration of the module. |
-| `checks` | module, function, block | `forbid` or `allow`, then optional kinds: `bounds`, `overflow`, `division`, `shift`, `conversion`, `region` | `forbid` makes every residual run-time check of the listed kinds (all kinds if none listed) in scope a compile-time error `H0701`. No code generation change. |
+| `checks` | module, function, block | `forbid` or `allow`, then optional kinds: `bounds`, `overflow`, `division`, `shift`, `slice`, `region` | `forbid` makes every residual run-time check of the listed kinds (all kinds if none listed) in scope a compile-time error `H0701`. No code generation change. |
 | `floatingpoint` | module, function, block | `strict` (default) or `relaxed` | `relaxed` permits reassociation, contraction to fused multiply-add, reciprocal approximation, approximate library functions and ignoring the sign of zero. It never permits assuming that values are not NaN or infinite. |
 | `inline` | function | `always`, `never` or `hint` | Requests or forbids inlining; `always` is an error if inlining is impossible (recursion, address taken). |
 | `cold` | function | none | Marks the function rarely executed; branches to calls of it are laid out as unlikely. |
@@ -423,4 +427,4 @@ A pragma in a position its scope does not allow, an unknown pragma name, or an i
 | `unroll` | block of a loop body | a count, `full` or `never` | Loop unrolling request. |
 | `vectorize` | block of a loop body | `on` or `off` | Loop vectorization request; never changes results. |
 
-No pragma changes the meaning of a checked program: apart from `assume` and `stackcheck off`, which are recorded as unchecked assertions, every pragma either affects only code generation and symbol information or makes the compiler reject more programs. (G1, G2, G4)
+The pragmas fall into three groups. `checks`, `inline`, `cold`, `optimize`, `targetfeature`, `linkname`, `linkage`, `section`, `callingconvention`, `deprecated`, `library`, `likely`, `unlikely`, `unroll` and `vectorize` never change what a checked program computes: they affect code generation, symbols or diagnostics, or make the compiler reject more programs. `module`, `when`, `test`, `layout`, `alignment`, `representation`, `threadlocal`, `floatingpoint`, `naked`, `entry`, `traphandler` and `variadic` are part of the meaning of the program and are specified with the constructs they affect; none of them weakens the memory safety guarantee. `assume` and `stackcheck off` are unchecked assertions and are listed in the audit report. (G1, G2, G4)

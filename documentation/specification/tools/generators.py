@@ -117,7 +117,7 @@ PRELUDE_MEMBERS = {
     "first", "last", "splitat", "editsplitat", "swapelements", "fill", "copyfrom", "contains", "find",
     "sortelements", "takevalue", "load", "store", "volatileload", "volatilestore", "offset",
     "convert", "truncate", "saturate", "nearest", "fromaddress", "fromparts",
-    "equals", "compare", "format", "debugformat", "begin", "next", "beginedit", "nextedit", "consume",
+    "equals", "compare", "format", "debugformat", "writecharacter", "writevalue", "begin", "next", "beginedit", "nextedit", "consume",
     "nextowned", "add", "subtract", "multiply", "divide", "remainder", "negate",
 }
 
@@ -165,15 +165,21 @@ def related_signatures(entry: dict, origin: str) -> list[str]:
             signature = re.sub(r"\b" + re.escape(entry["name"]) + r"\(", item + "(", entry["signature"], count=1)
         else:
             signature = item["signature"]
-        validate_signature(signature, f"{origin}, related {related_name(item)}", related_name(item))
-        signatures.append(signature)
+        signatures.append(layout_signature(signature, f"{origin}, related {related_name(item)}", related_name(item)))
     return signatures
 
 
-def validate_signature(signature: str, origin: str, expected_name: str | None = None) -> None:
+def needs_body(signature: str) -> bool:
+    """A one-line declaration of a function or type is documented without its body."""
     words = signature.split()
-    takes_body = any(word in ("function", "structure", "enumeration", "interface") for word in words[:3])
-    text = signature if "\n" in signature.strip() or not takes_body else signature + "\n    pass\n"
+    declares = any(word in ("function", "structure", "enumeration", "interface") for word in words[:3])
+    return declares and "\n" not in signature.strip()
+
+
+def validate_signature(signature: str, origin: str, expected_name: str | None = None, append_body: bool | None = None) -> None:
+    if append_body is None:
+        append_body = needs_body(signature)
+    text = signature + "\n    pass\n" if append_body else signature
     try:
         parser = parse_source(text.rstrip("\n") + "\n")
         if expected_name is not None and parser.declared_functions != {expected_name}:
@@ -182,11 +188,82 @@ def validate_signature(signature: str, origin: str, expected_name: str | None = 
         raise BuildError(f"{origin}: signature does not conform to the grammar: {error}\n{signature}") from error
 
 
-def validate_example(module: dict, entry: dict, catalog: dict, known: set[str]) -> str:
+def example_program(module: dict, entry: dict) -> str:
+    """
+        The complete source an example stands for: the imports, any module-level
+        declarations, and the statements of the example as the body of main.
+    """
     imports = [module["name"]] + list(entry.get("imports", []) or [])
-    header = "".join(f"import {name}\n" for name in dict.fromkeys(imports))
-    body = "\n".join("    " + line if line.strip() else line for line in entry["example"].rstrip("\n").split("\n"))
-    program = f"{header}\nfunction main()\n{body}\n"
+    parts = ["".join(f"import {name}\n" for name in dict.fromkeys(imports))]
+    if entry.get("declarations"):
+        parts.append(entry["declarations"].rstrip("\n") + "\n")
+    if entry.get("example"):
+        body = "\n".join("    " + line if line.strip() else line for line in entry["example"].rstrip("\n").split("\n"))
+        parts.append(f"function main()\n{body}\n")
+    if len(parts) == 1:
+        raise BuildError(f"stdlib {module['name']}.{entry['name']}: entry has neither an example nor declarations")
+    return "\n".join(parts)
+
+
+BREAK_WORDS = {"and", "or"}
+SIGNATURE_TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|[A-Za-z_][A-Za-z0-9_]*|\s+|.')
+
+
+def break_points(text: str) -> list[int]:
+    """Offsets just after each comma, opening parenthesis and the words and and or, outside string literals."""
+    points = []
+    position = 0
+    for token in SIGNATURE_TOKEN.findall(text):
+        position += len(token)
+        if token in (",", "(") or token in BREAK_WORDS:
+            points.append(position)
+    return points
+
+
+def break_long_line(line: str, origin: str) -> list[str]:
+    """
+        Splits a line longer than the code box at legal continuation points. A
+        line may continue after a comma, after an opening parenthesis and after
+        the words and and or; continuation lines are indented eight spaces more
+        than the line, which the rules of Section 2.2.1 allow inside and outside
+        brackets.
+    """
+    limit = highlight.CODE_LINE_LIMIT
+    if len(line) <= limit:
+        return [line]
+    indent = len(line) - len(line.lstrip(" "))
+    body = line.strip()
+    cuts = [0] + break_points(body) + [len(body)]
+    segments = [body[start:end] for start, end in zip(cuts, cuts[1:]) if body[start:end]]
+    lines = []
+    current = " " * indent
+    continuation = " " * (indent + 8)
+    for segment in segments:
+        candidate = current + (segment if current.strip() else segment.lstrip())
+        if len(candidate.rstrip()) <= limit or not current.strip():
+            current = candidate
+            continue
+        lines.append(current.rstrip())
+        current = continuation + segment.lstrip()
+    lines.append(current.rstrip())
+    for text in lines:
+        if len(text) > limit:
+            raise BuildError(f"{origin}: cannot break this line to fit {limit} characters:\n{text}")
+    return lines
+
+
+def layout_signature(signature: str, origin: str, expected_name: str | None = None) -> str:
+    """Validates a signature, breaks its long lines, and validates the text as it will be printed."""
+    validate_signature(signature, origin, expected_name)
+    original = signature.rstrip("\n")
+    printed = "\n".join(part for line in original.split("\n") for part in break_long_line(line, origin))
+    if printed != original:
+        validate_signature(printed, f"{origin} (as printed)", expected_name, append_body=needs_body(signature))
+    return printed
+
+
+def validate_example(module: dict, entry: dict, catalog: dict, known: set[str]) -> str:
+    program = example_program(module, entry)
     try:
         parser = parse_source(program)
     except HurosSyntaxError as error:
@@ -211,26 +288,26 @@ def module_overview_table(data: dict) -> str:
 def render_type_entries(module: dict) -> str:
     items = []
     for name, entry in (module.get("types") or {}).items():
-        validate_signature(entry["declaration"], f"stdlib {module['name']}.{name}")
+        declaration = layout_signature(entry["declaration"], f"stdlib {module['name']}.{name}")
         items.append(
             '<div class="api api-type">'
             f'<span class="ix" data-term="{html.escape(name)} ({module["name"]} type)"></span>'
-            f'<div class="api-signature">{highlight.highlight_huros(entry["declaration"])}</div>'
+            f'<div class="api-signature">{highlight.highlight_huros(declaration)}</div>'
             f'<p>{inline(entry["semantics"])}</p></div>'
         )
     for entry in module.get("constants") or []:
-        validate_signature(entry["declaration"], f"stdlib {module['name']}.{entry['name']}")
+        declaration = layout_signature(entry["declaration"], f"stdlib {module['name']}.{entry['name']}")
         items.append(
             '<div class="api api-type">'
             f'<span class="ix" data-term="{html.escape(entry["name"])} ({module["name"]} constant)"></span>'
-            f'<div class="api-signature">{highlight.highlight_huros(entry["declaration"])}</div>'
+            f'<div class="api-signature">{highlight.highlight_huros(declaration)}</div>'
             f'<p>{inline(entry["semantics"])}</p></div>'
         )
     return "".join(items)
 
 
 def render_function_entry(module: dict, entry: dict, catalog: dict, known: set[str]) -> str:
-    validate_signature(entry["signature"], f"stdlib {module['name']}.{entry['name']}", entry["name"])
+    signature = layout_signature(entry["signature"], f"stdlib {module['name']}.{entry['name']}", entry["name"])
     validate_example(module, entry, catalog, known)
     facts = [
         ("Errors", entry["errors"]),
@@ -239,7 +316,10 @@ def render_function_entry(module: dict, entry: dict, catalog: dict, known: set[s
         ("Safety", entry["safety"]),
     ]
     facts_html = "".join(f"<tr><th>{label}</th><td>{inline(value)}</td></tr>" for label, value in facts)
-    example = highlight.render_block("huros-fragment", entry["example"].rstrip("\n"))
+    if entry.get("declarations"):
+        example = highlight.render_block("huros", example_program(module, entry).rstrip("\n"))
+    else:
+        example = highlight.render_block("huros-fragment", entry["example"].rstrip("\n"))
     output = ""
     if entry.get("output"):
         output = highlight.render_block("output", entry["output"].rstrip("\n"))
@@ -258,7 +338,7 @@ def render_function_entry(module: dict, entry: dict, catalog: dict, known: set[s
     return (
         '<div class="api">'
         f"{markers}"
-        f'<div class="api-signature">{highlight.highlight_huros(entry["signature"])}</div>'
+        f'<div class="api-signature">{highlight.highlight_huros(signature)}</div>'
         f'<p class="api-semantics">{inline(entry["semantics"])}</p>'
         f"{related_html}"
         f'<table class="api-facts">{facts_html}</table>'

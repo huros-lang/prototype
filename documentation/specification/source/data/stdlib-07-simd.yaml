@@ -68,7 +68,8 @@ functions:
     allocation: none
     safety: none
     example: |
-      constant mask = simd.lessthan(simd.splat of (integer32, 4) (1), simd.splat of (integer32, 4) (2))
+      constant low = simd.splat of (integer32, 4) (1)
+      constant mask = simd.lessthan(low, simd.splat of (integer32, 4) (2))
       print("{simd.alllanes(mask)}")
     output: |
       true
@@ -87,7 +88,7 @@ functions:
       4.0
   - name: shuffle
     signature: export function vector of (T, N) shuffle(vector of (T, N) first, vector of (T, N) second, array of (unsignedinteger8, N) indices) where T is vectorelement, N is unsignedinteger
-    semantics: Lane i of the result is lane `indices[i]` of the concatenation of `first` and `second`. The indices must be a compile-time constant; an index of 2N or more is error `H0309`.
+    semantics: Lane i of the result is lane `indices[i]` of the concatenation of `first` and `second`. The indices must be a compile-time constant; an index of 2N or more is error `H0315`.
     errors: none at run time
     complexity: constant
     allocation: none
@@ -125,7 +126,7 @@ functions:
   - name: supports
     signature: export function boolean supports(string feature)
     semantics: Whether the processor running the program has an instruction set feature, using the processor's identification instructions or the operating system's report. The result is computed once per process. Inside the true branch of a condition that calls it, functions compiled for the feature may be called ([Section 6.12](#hardware){.xref}).
-    errors: A literal feature name that the compilation target does not define is error `H0309`.
+    errors: A literal feature name that the compilation target does not define is error `H0313`.
     complexity: constant after the first call
     allocation: none
     safety: none

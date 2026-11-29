@@ -82,7 +82,7 @@ functions:
   - name: hasfeature
     signature: export function boolean hasfeature(string feature)
     semantics: Whether the target's baseline, as selected by the target and `--cpu`, includes an instruction set feature. Evaluated at compile time only.
-    errors: A literal feature name that the target does not define is error `H0309`.
+    errors: A literal feature name that the target does not define is error `H0313`.
     complexity: compile time only
     allocation: none
     safety: none

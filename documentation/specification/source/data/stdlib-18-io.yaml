@@ -196,7 +196,8 @@ functions:
     imports: [time]
     example: |
       variable events = must io.poller()
-      variable ready = array of (io.event, 16) (io.event(token = 0, readable = false, writable = false))
+      constant empty = io.event(token = 0, readable = false, writable = false)
+      variable ready = array of (io.event, 16) (empty)
       constant count = must events.wait(edit ready, time.milliseconds(1))
       print("{count}")
     output: |

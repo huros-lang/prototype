@@ -46,7 +46,7 @@ types:
     semantics: A value that can be replaced through a read loan, for one thread; sendable when T is, never shareable. Reading copies the value, so no loan of the contents exists to be invalidated.
   uninitialized:
     declaration: export structure uninitialized of T
-    semantics: Storage for a T that is filled later; reading it is unchecked.
+    semantics: Storage for a T that is filled later, with the size and alignment of T; taking the value out is unchecked.
 constants:
   - name: heap
     declaration: export constant heapallocator heap = heapallocator()
@@ -224,17 +224,135 @@ functions:
     output: |
       forgotten
   - name: reinterpret
-    signature: export function T reinterpret(take S value) where T is type, S is type
-    semantics: The bits of `value` as a T of the same size, written `memory.reinterpret of T (value)`. Checked when every bit pattern of S is a valid T, such as from `float32` to `unsignedinteger32`; unchecked otherwise. Different sizes are error `H0301`.
+    signature: export function T reinterpret(take S value) where T is plain, S is plain
+    semantics: The bits of `value` as a T of the same size, written `memory.reinterpret of (T, S) (value)`, or `memory.reinterpret of T (value)` when the type of `value` is known. Both types must be `plain` ([Section 5.11](#unchecked){.xref}), so every byte is initialized and every bit pattern is a valid T. Different sizes are error `H0301`.
     errors: none
     complexity: constant
     allocation: none
-    safety: Unchecked when S has bit patterns that are not valid T values.
+    safety: none
     example: |
-      constant bits = memory.reinterpret of unsignedinteger32 (1.0)
+      constant bits = memory.reinterpret of (unsignedinteger32, float32) (1.0)
       print("{bits as hex}")
     output: |
       3f800000
+  - name: uncheckedreinterpret
+    signature: export unchecked function T uncheckedreinterpret(take S value) where T is type, S is type
+    semantics: The bits of `value` as a T of the same size, for types that are not both `plain`. Different sizes are error `H0301`.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: Every byte that T uses comes from an initialized byte of `value`, the bits form a valid T, and when T refers to storage, that storage is live and the loan rules hold for the result as if it had been created by checked code.
+    example: |
+      constant unsignedinteger8 raw = 1
+      unchecked "raw holds 1, a valid representation of boolean"
+          constant flag = memory.uncheckedreinterpret of (boolean, unsignedinteger8) (raw)
+          print("{flag}")
+    output: |
+      true
+  - name: create
+    signature: export function uninitialized of T create() where T is type
+    semantics: Storage for a T that holds no value yet, written `memory.uninitialized of T ()`. Destroying it destroys nothing, because the compiler cannot know whether a value was written.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      variable slot = memory.uninitialized of integer ()
+      slot.write(5)
+      print("written")
+    output: |
+      written
+  - name: write
+    signature: export function write(edit uninitialized of T slot, take T value) where T is type
+    semantics: Stores `value` in the storage without destroying what was there; writing twice leaks the first value but cannot make memory unsafe. `location` gives the address of the storage, for foreign code that fills it.
+    related:
+      - name: location
+        signature: export function pointer of T location(edit uninitialized of T slot) where T is type
+    errors: none
+    complexity: constant plus the cost of moving the value
+    allocation: none
+    safety: none
+    example: |
+      variable slot = memory.uninitialized of integer ()
+      slot.write(7)
+      ignore(slot.location())
+      print("stored")
+    output: |
+      stored
+  - name: assumeinitialized
+    signature: export unchecked function T assumeinitialized(take uninitialized of T slot) where T is type
+    semantics: The value in the storage, which is moved out.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: A complete, valid T has been stored in `slot`, by `write` or by foreign code through `location`.
+    example: |
+      variable slot = memory.uninitialized of integer ()
+      slot.write(9)
+      unchecked "write stored a complete integer in slot"
+          print("{memory.assumeinitialized(move slot)}")
+    output: |
+      9
+  - name: allocate
+    signature: export function pointer of unsignedinteger8 allocate(heapallocator source, layout request) fails never
+    semantics: A block of at least `request.size` bytes aligned to `request.alignment` from the operating system heap; exhaustion traps with `T0012`. `release` returns a block, and `resize` changes its size, moving the contents when the block cannot grow in place. Together they make `heapallocator` satisfy `allocator`.
+    related:
+      - name: release
+        signature: export unchecked function release(heapallocator source, pointer of unsignedinteger8 address, layout request)
+      - name: resize
+        signature: export unchecked function pointer of unsignedinteger8 resize(heapallocator source, pointer of unsignedinteger8 address, layout old, layout new) fails never
+    errors: none; exhaustion traps with `T0012`
+    complexity: that of the system allocator
+    allocation: the requested block
+    safety: "`release` and `resize` require a block that the same allocator returned with the same layout and that has not been released."
+    example: |
+      constant request = memory.layout(size = 16, alignment = 8)
+      constant block = memory.heap.allocate(request)
+      unchecked "block came from memory.heap with this layout and is released once"
+          memory.heap.release(block, request)
+      print("released")
+    output: |
+      released
+  - name: allocate
+    signature: export function pointer of unsignedinteger8 allocate(fallibleheapallocator source, layout request) fails outofmemory
+    semantics: As for `heapallocator`, but exhaustion is reported as `outofmemory`. Together the three functions make `fallibleheapallocator` satisfy `allocator`.
+    related:
+      - name: release
+        signature: export unchecked function release(fallibleheapallocator source, pointer of unsignedinteger8 address, layout request)
+      - name: resize
+        signature: export unchecked function pointer of unsignedinteger8 resize(fallibleheapallocator source, pointer of unsignedinteger8 address, layout old, layout new) fails outofmemory
+    errors: "`outofmemory` when the system has no memory to give."
+    complexity: that of the system allocator
+    allocation: the requested block
+    safety: as for `heapallocator`
+    example: |
+      constant request = memory.layout(size = 64, alignment = 16)
+      if constant block = memory.fallibleheap.allocate(request)
+          unchecked "block came from memory.fallibleheap with this layout and is released once"
+              memory.fallibleheap.release(block, request)
+          print("allocated")
+    output: |
+      allocated
+  - name: allocate
+    signature: export function pointer of unsignedinteger8 allocate(read arena source, layout request) fails outofmemory
+    semantics: The next block of the arena's storage, aligned as requested. `release` does nothing, because an arena releases all of its blocks at once in `reset`, and `resize` grows a block in place only when it is the most recent one. These functions take the arena in `read` mode, so the loan type `read arena` satisfies `allocator` ([Section 4.12](#loan-types){.xref}), and containers built with `read space` hold that loan.
+    related:
+      - name: release
+        signature: export unchecked function release(read arena source, pointer of unsignedinteger8 address, layout request)
+      - name: resize
+        signature: export unchecked function pointer of unsignedinteger8 resize(read arena source, pointer of unsignedinteger8 address, layout old, layout new) fails outofmemory
+    errors: "`outofmemory` when the storage is exhausted."
+    complexity: constant
+    allocation: none; the block is part of the arena's storage
+    safety: as for `heapallocator`
+    example: |
+      variable storage = array of (unsignedinteger8, 64) (0)
+      constant space = memory.arena(edit storage)
+      constant block = must space.allocate(memory.layout(size = 16, alignment = 8))
+      ignore(block)
+      print("{space.remaining() <= 48}")
+    output: |
+      true
   - name: copybytes
     signature: export function copybytes(editview of unsignedinteger8 destination, view of unsignedinteger8 source)
     semantics: Copies `source` into `destination`, which must have the same length. The loan rules guarantee that they do not overlap.

@@ -7,7 +7,7 @@ Every significant claim of this specification about the implementation, external
 | Claim | Status | Basis, risk and fallback |
 |---|---|---|
 | LLVM 23.1.0 was released on 25 August 2026 and provides code generators for x86, AArch64 (including arm64e, arm64_32 and Arm64EC), ARM, RISC-V, PowerPC, SystemZ, LoongArch, MIPS, SPARC, BPF, NVPTX and WebAssembly. | Verified | The LLVM release announcement and the list of targets in the LLVM source tree. |
-| LLVM can be used as a library through a stable interface intended for bindings from other languages. | Verified | LLVM's documentation of its stable library interface. |
+| LLVM provides an interface intended for bindings from other languages, which its developer policy keeps stable where it can but does not guarantee. | Verified | LLVM's developer policy. Risk: an interface change between LLVM releases. Fallback: the compiler pins one LLVM release, and adapts to changes when it moves the pin. |
 | LLVM IR does not perform the ABI classification of aggregates for platform calling conventions, so the frontend must. | Verified | LLVM's documentation; every frontend for these platforms implements it. |
 | Overflow intrinsics, atomic instructions with the five orderings of [Section 6.8](#concurrency){.xref}, volatile accesses, inline assembly with constraint strings, and the `noalias` and `readonly` parameter attributes exist with the semantics this document relies on. | Verified | The LLVM Language Reference. |
 | LLVM emits DWARF 5 and CodeView with PDB files, and LLD performs thin and full link-time optimization for ELF, COFF and WebAssembly. | Verified | LLVM and LLD documentation. |
@@ -16,7 +16,9 @@ Every significant claim of this specification about the implementation, external
 | Linking against the GNU system library through stubs generated from its published symbol version lists. | Assumed | The technique needs only symbol names and versions; existing cross toolchains use it. Fallback: link against a sysroot extracted from distribution packages. |
 | Import libraries for Windows system libraries can be generated from export lists without Visual Studio. | Verified | LLVM's tools for generating import libraries from definition files. |
 | Result regions need only thread-local storage, or one global on single-threaded freestanding targets, and bump allocation; they are safe for interrupt and signal handlers that release what they allocate. | Verified | By construction; [Section 5.7](#result-regions){.xref}. |
-| Every flow analysis of [Section 7.4](#flow-analyses){.xref} terminates and runs in polynomial time. | Verified | They are monotone data-flow problems over finite lattices. |
+| The first four flow analyses of [Section 7.4](#flow-analyses){.xref} terminate and run in polynomial time. | Verified | They are monotone data-flow problems over finite lattices. |
+| The flow-fact analysis terminates. | Verified | By construction: each widening step at a loop head removes at least one of at most n squared bounds or ends the iteration ([Section 5.10.1](#flow-facts){.xref}). |
+| Loop heads in real programs stabilize within a few widening steps, so the flow-fact analysis is fast enough for interactive use. | Assumed | Widening of difference bounds is a standard technique in program analysis tools. Risk: slow analysis of deeply nested loops. Fallback: none is needed for correctness, because the result is defined independently of speed; the reference compiler reports functions whose analysis is slow. |
 | Keeping the flow facts closed costs at most n squared operations per added fact and per join, for n tracked terms. | Verified | Standard results for difference-bound matrices: incremental closure after one constraint is quadratic, and the element-wise maximum of two closed matrices is closed. |
 | The loan, anchor and region rules guarantee the statements of [Section 5.1](#safety-guarantee){.xref}. | Assumed | A proof outline is given in [Section 5.8](#formal-rules){.xref}; the rules have not been mechanised for Huros. Machine-checked soundness proofs exist in the published literature for type systems of the same family. Risk: an unsound corner case. Fallback: a defect in a rule is fixed by strengthening the rule, which rejects more programs and never accepts unsafe ones. |
 | Destruction after conditional moves can always be placed without run-time flags. | Verified | By construction: the set of paths into each join point is known statically. |
@@ -27,7 +29,8 @@ Every significant claim of this specification about the implementation, external
 | Compile-time evaluation produces the same results on every host. | Verified | By construction: the evaluator implements the target's semantics. |
 | Outputs are reproducible across hosts. | Verified | LLVM produces deterministic output for identical input; the remaining sources of variation are removed as listed in [Section 7.12](#reproducible-builds){.xref}. |
 | The bootstrap through a stage 0 compiler and the comparison of stages 2 and 3. | Verified | An established technique for self-hosted compilers. |
-| Every code sample in this document conforms to the grammar of [Appendix A](#grammar){.xref}, and every library name a sample uses exists in [Chapter 9](#library){.xref}. | Verified | The document build parses every sample with the reference validator and checks every module member and function name it uses. Type correctness of the samples was checked by review, not by a compiler. |
+| Every code sample and library signature in this document conforms to the grammar of [Appendix A](#grammar){.xref}, every library name a sample uses exists in [Chapter 9](#library){.xref}, and every printed code line fits its box without wrapping. | Verified | The document build parses every sample, signature and example as printed, checks every module member and function name it uses, and rejects any code line longer than the box holds; code is rendered without automatic line breaks. |
+| The samples obey the type, inference and safety rules, and print the outputs shown. | Assumed | Checked by review, because no compiler exists yet. Risk: a sample that a compiler would reject. Fallback: the first compiler runs every sample as a test ([Section 10.1](#repository-tree){.xref}), and any sample it rejects is corrected. |
 
 ## Libraries and platform interfaces {#feasibility-libraries}
 
@@ -40,6 +43,9 @@ Every significant claim of this specification about the implementation, external
 | Correctly rounded square root, fused multiply-add and rounding, and transcendental functions within one unit in the last place, implemented by the library itself. | Assumed | Achievable with published algorithms; the effort is significant. |
 | The Unicode tables can be generated from the Unicode Character Database and linked only when used. | Verified | The database is published in machine-readable form; linking only what is used follows from separate sections per table. |
 | GPU kernels compiled to PTX run on a Tesla T4 through the driver's compilation of PTX. | Verified | LLVM's NVPTX code generator supports the T4's architecture, compute capability 7.5. |
+| Atomic operations on integers up to 64 bits, `boolean` and pointers can be provided on every target in the matrix. | Assumed | Native instructions where they exist; on multi-core processors without instructions of a width, a table of locks indexed by address, as existing runtime libraries do; on single-core microcontrollers without atomic instructions, disabling interrupts, which requires privileged execution. Risk: unprivileged code on such a microcontroller. Fallback: the atomic types of the missing widths are unavailable on that target (`H0207`). |
+| The graphical installer can be written in Huros. | Assumed | The library has no user interface module, so the installer calls each platform's windowing interface through foreign declarations ([Section 6.10](#ffi){.xref}). Fallback: the installer scripts, which provide the same installation on every host. |
+| macOS empties the file cache with the `purge` command, and Windows documents no equivalent command. | Assumed | The macOS manual page for `purge`. Fallback on macOS: restart before each cold run, as on Windows. |
 
 ## Runners and targets {#feasibility-ci}
 
@@ -51,6 +57,7 @@ Every significant claim of this specification about the implementation, external
 | Hardware-accelerated Android virtualization is available on x86-64 Linux runners. | Verified | GitHub's announcements of 2023 and 2024. |
 | No virtualization support for the Android Emulator on Arm64 Linux runners. | Assumed | No documentation confirms it. If it becomes available, the Arm Android targets move from link only to emulation. |
 | WASI 0.3.0 was ratified on 11 June 2026 and Wasmtime 46 enables it by default. | Verified | The Bytecode Alliance announcement. |
+| Wasmtime is not preinstalled on the `ubuntu-24.04` image, so the WebAssembly jobs install a pinned Wasmtime release; Node.js is preinstalled. | Verified | The software list of the image. Risk: none; the job downloads the release archive and checks its hash. |
 | 64-bit memories are part of WebAssembly 3.0. | Verified | The WebAssembly 3.0 announcement of September 2025. |
 | QEMU provides user-mode emulation for every Linux architecture in the matrix. | Verified; SPARC64 assumed reliable enough for tests | QEMU documentation. Fallback for SPARC64: link only. |
 | QEMU models Cortex-M0, M3, M4, M7, M33 and M55 machines and no Cortex-M23 machine. | Verified | QEMU documentation. |

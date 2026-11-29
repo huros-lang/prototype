@@ -30,7 +30,7 @@ The guarantee does not cover:
 
 - memory leaks, for example a cycle of `memory.shared` references or a value passed to `memory.forget`;
 - deadlocks, livelocks and starvation;
-- logic errors, including the use of a stale but valid pool handle, which yields a valid but unintended element;
+- logic errors, including the use of a pool handle with a pool other than the one that issued it, which yields a valid but unintended element or none;
 - resource exhaustion, which ends the program with a trap (stack, result region, a trapping allocator) or is reported as an error (a fallible allocator);
 - timing and other side channels.
 
@@ -69,9 +69,11 @@ A **[loan]{.ix}** is temporary access to a place. A read loan permits reading; a
 
 **Overlap.** Two places overlap when one is a prefix of the other. Two different fields of one place do not overlap. Two elements of one place overlap unless both indices are compile-time constants with different values, so `edit values[0]` and `edit values[1]` may be passed together while `edit values[i]` and `edit values[j]` may not; `swapelements` and `splitat` cover the dynamic cases. The referent of a loan overlaps the place the loan was taken from.
 
-**Calls.** All arguments of a call are evaluated first, from left to right. The loans of the call are created after that, immediately before control enters the callee, and end when it returns unless the result depends on them. Two arguments of one call may not overlap if either is passed in `edit` mode (`H0404`).
+**Calls.** All arguments of a call are evaluated first, from left to right. An argument in `take` mode is then moved or copied into the callee. In `read` mode, an argument whose type is a view, an editview, `string`, a loan type, a `dynamic` type or a function type is passed by value: the callee receives its addresses, and the call makes no loan of the place that held it. Every other argument in `read` mode, and every argument in `edit` mode, is passed by a loan of its place. These loans are created after all arguments are evaluated, immediately before control enters the callee, and end when it returns unless the result depends on them. Two arguments of one call may not overlap if either is passed in `edit` mode (`H0404`).
 
 **Mutability.** An edit loan may be taken only of a place rooted in a `variable` or in an `edit` or `take` parameter, or of a place reached through an edit loan or an editview, whatever the binding that holds the loan or editview (`H0409`).
+
+**Roots.** The **[roots]{.ix data-term="root of a place"}** of a place are the locals, parameters and captured variables whose values a write to the place can change. A place that does not go through a loan or an editview has one root: the name it starts from. A place that goes through a loan or an editview v also has as roots the roots of the place of every loan in the anchor set of v ([Section 5.6](#anchors){.xref}). After `constant slot = edit holder`, the place `slot.label` therefore has the roots `slot` and `holder`; in the same way, a `for edit` loop variable, an editview and a loan returned by a function with a `from` clause are rooted in the places they were taken from. Storing a value, and every other change of anchors, applies to all roots of a place (rules R6 and R8).
 
 ## Anchors and the from clause {#anchors}
 
@@ -89,13 +91,13 @@ The anchors of a value keep it valid: as long as a value is live, every loan in 
 
 **The `from` clause.** A function whose result type is anchored states where the result comes from.
 
-- `from p` means the result may refer into the argument for parameter p. At a call, the result's anchor set is the loan of that argument together with the argument's own anchors.
-- `from p.f` names a field of a parameter that holds a view or loan. The result may refer to what that field refers to, but not into the parameter itself. At a call, the result's anchor set is the anchor set of the argument's contents, without the loan of the argument.
+- `from p` means the result may refer into the argument for parameter p, or to anything the argument refers to. At a call, the result's anchor set is the argument's own anchor set, together with the call's loan of the argument when the argument is passed by a loan ([Section 5.5](#loans){.xref}).
+- `from p.f` names a field of a parameter that holds a view or loan. The result may refer to what that field refers to, but not into the parameter itself. At a call, the result's anchor set is the anchor set of the argument, without the loan of the argument.
 - Several sources are separated by commas, and the result's anchor set is their union.
 - When p is a `take` parameter, `from p` means that the result may contain the value of p or parts of it, as a constructor that stores its argument does, and the result's anchor set is the anchor set of that value. A view into p's own storage is still a loan of a local of the function and is rejected (`H0407`).
-- Without a `from` clause, an anchored result must be static or fresh, that is, created in the result region during the call. A function with a `from` clause cannot return a fresh value, so the caller never mistakes region storage for storage that lives as long as an argument.
+- Without a `from` clause, the result's anchor set contains the static anchor; the region of the calling statement, when the result is **fresh**, that is, created in the result region during the call; and, for each type parameter that occurs in the result type, the anchor sets of the arguments whose parameter types contain that type parameter. The last part lets a generic function such as `collections.list.pop` return an element that carries the anchors of the elements the container held, without depending on the loan of the container. A function with a `from` clause cannot return a fresh value, so the caller never mistakes region storage for storage that lives as long as an argument.
 
-The body of the function is checked against its header: returning a value whose anchors are not covered by the clause, including a fresh value from a function that has one, is error `H0415`, and returning a value that depends on a local of the function is error `H0407`. A `from` clause in an exported function may name only exported fields.
+The body of the function is checked against its header: returning a value whose anchors are not covered by the clause or by the rule for functions without one, including a fresh value from a function that has a clause, is error `H0415`, and returning a value that depends on a local of the function is error `H0407`. A `from` clause in an exported function may name only exported fields. The standard library is checked by the same rules, so no library signature promises less than its body does.
 
 ```huros
 export structure Tokenizer
@@ -122,7 +124,9 @@ export function integer countwords(string text)
 
 Because `nexttoken` declares `from state.source`, each word depends on `text` and not on the loan of `state`, so the loop may call `nexttoken` again while the previous word is still in use.
 
-**Anchors that flow into edited places.** A function may store a value it receives into a place it edits, as `list.append` does, or into a value with **interior mutability** that it reads, as `memory.cell.store` does. A type has interior mutability when it contains `memory.cell` or one of the atomic and synchronization types of the `atomics` and `sync` modules; these are the only values that can change through a read loan, and the compiler recognizes them structurally. At a call, the anchor set of every place passed in `edit` mode, and of every place with interior mutability passed in `read` mode, therefore grows by the anchor sets of the values passed in `take` mode and of the anchored values passed in `read` mode. Types through which several owners or endpoints share one value (`memory.shared`, `memory.atomicshared` and the channel endpoints of `sync`) require their contents to be `unanchored`, because a value stored through one owner can be reached through another that the anchors of the first do not constrain. This is conservative and needs no annotation. Inside a function, storing a value that depends on one of the function's own locals into a place reachable from a parameter is error `H0416`, because the parameter's place outlives those locals. A value with anchors other than static can never reach a module-level variable or a value sent to an independent thread, because those require the `unanchored` bound. (G2, G3)
+**Anchors that flow into edited places.** A function may store a value it receives into a place it edits, as `list.append` does, or into a value with **interior mutability** that it reads, as `memory.cell.store` does. A type has interior mutability when it contains `memory.cell` or one of the atomic and synchronization types of the `atomics` and `sync` modules; these are the only values that can change through a read loan, and the compiler recognizes them structurally. At a call, every root of every place passed in `edit` mode, and of every place with interior mutability passed in `read` mode, therefore gains the anchor sets of all argument values and of the callee when it is a closure; calling a closure that captures variables for editing counts as passing those variables in `edit` mode (rule R6). This is conservative and needs no annotation.
+
+Inside a function, a place rooted in a parameter or a captured variable outlives the function's locals, the loans the call made of its parameters and the region storage the function allocates. A value that depends on a loan of a local or on the loan of a parameter therefore cannot be stored there (`H0416`), and neither can a fresh value (`H0408`). Types through which several owners or endpoints share one value (`memory.shared`, `memory.atomicshared` and the channel endpoints of `sync`) require their contents to be `unanchored`, because a value stored through one owner can be reached through another that the anchors of the first do not constrain. Checked code never stores into a module-level variable ([Section 3.2.6](#binding-declarations){.xref}), and a value given to a thread that may outlive its creator must be `unanchored` ([Section 6.8](#concurrency){.xref}). (G2, G3)
 
 ## Result regions {#result-regions}
 
@@ -130,13 +134,15 @@ Every thread has a **[result region]{.ix}**: a contiguous block of memory used a
 
 **Allocation** rounds the top up to the required alignment, compares the new top with the limit, traps with `T0005` if it would exceed it, and advances the top. **Release** sets the top back to a recorded mark. Both are a handful of instructions and need no locking, because the region belongs to one thread.
 
-**Which storage lives how long.** A value created in the region during a statement belongs to a block, determined at compile time:
+**Which storage lives how long.** A value created in the region during a statement belongs to an **owner**, a block or statement determined at compile time:
 
-1. If the value is stored into a local place, it belongs to the block that declares that place.
+1. If the value is stored, directly or through a call (rule R6), into places whose roots are locals, it belongs to the outermost block that declares one of those roots.
 2. If the value is returned from the function, it belongs to the calling statement in the caller, and rule 1 or 3 applies there.
-3. Otherwise it belongs to the statement that created it, and its storage is released when that statement ends.
+3. Otherwise it belongs to the statement that created it.
 
-A value may not be stored into a place declared outside the innermost loop body in which the value was created (`H0408`). Without this rule, each iteration would leave its storage behind until the loop ended. When control leaves a block by any path other than returning a fresh value from the function, the top is reset to the mark recorded when the block was entered; along a path that returns a fresh value, it is left unchanged and the caller releases the storage. A function does not move its result to compact the region, so storage that a function allocated before its result is released by the caller together with the result.
+A region value may not reach a place that has among its roots a parameter, a captured variable, or a local declared outside the innermost loop body in which the value was created (`H0408`). Parameters and captured variables outlive the storage, which is released when the function returns; and without the loop rule, each iteration would leave its storage behind until the loop ended.
+
+**Release.** When control enters a block or statement that allocates in the region, the top is recorded as its mark. When control leaves it, the top is reset to that mark, which releases everything allocated during it, with two exceptions. Along a path that returns a fresh value from the function, nothing is released, and the caller releases the storage. A block or statement that contains an allocation belonging to an enclosing block releases nothing; its storage, including temporaries allocated before the value that outlives it, is released when the owner is left. Because the loop rule allows no loop between such an allocation and its owner, the storage kept this way is bounded by the code between them. A function does not move its result to compact the region, so storage that a function allocated before its result is released by the caller together with the result.
 
 <!-- generate: region-diagram -->
 
@@ -152,8 +158,10 @@ The checks of this chapter run on the flow IR of each function ([Section 7.3](#i
 
 - for every place, whether it is **full**, **empty** or **partially empty**;
 - the set of **loans** created so far, each a triple of a kind (`read` or `edit`), a place and a creation point;
-- for every local, its **anchor set**, a set whose members are loans, region anchors and the symbolic anchors of the function's parameters;
-- the set of **live** loans: a loan is live at a point if some local whose anchor set contains it, directly or through another live loan, is used at that point or later.
+- for every local, parameter and captured variable, its **anchor set**, a set whose members are loans, region anchors and symbolic anchors. Each parameter passed by a loan has the symbolic anchor **the loan of the parameter**, which stands for the caller's loan of the argument, and each parameter and captured variable has the symbolic anchor **the contents of** it, which stands for the anchor set of the value the caller provided;
+- the set of **live** loans: a loan is live at a point if some local, parameter or captured variable whose anchor set contains it, directly or through another live loan, is used at that point or later.
+
+Two kinds of use are implicit. Destroying a value whose type, or the type of one of its components, has a cleanup function is a use of the value, because the cleanup function reads it. Every `edit` parameter, every parameter whose type has interior mutability and every variable captured for editing is used at every exit of the function, because the caller continues to use it; a value stored into one of them therefore keeps its loans live until the function returns.
 
 Liveness is computed backward over the graph and the other components forward, to a fixed point. The rules below must hold at every point; each names the diagnostic for its violation.
 
@@ -164,11 +172,11 @@ Liveness is computed backward over the graph and the other components forward, t
 | R3 Move | A place moved from is full, is not an element, and no live loan overlaps it. Afterwards it is empty. | `H0401`, `H0406`, `H0411` |
 | R4 Lend for reading | The place is full and no live edit loan overlaps it. | `H0403` |
 | R5 Lend for editing | The place is full and mutable, and no live loan overlaps it. | `H0402`, `H0403`, `H0409` |
-| R6 Call | Arguments satisfy R3, R4 or R5 for their modes; no two arguments overlap if either is in `edit` mode, and no edit loan of the call overlaps a loan held by another argument's value; the result's anchors are those named by the `from` clause when the callee has one, and otherwise static or the calling statement's region; each place passed in `edit` mode, and each place with interior mutability passed in `read` mode, gains the anchors of the values passed in `take` and `read` mode. | `H0404` |
-| R7 Return | With a `from` clause, the returned value's anchors are static or covered by the clause; without one, they are static or the caller's region. They never include a loan of a local, including a `take` parameter. | `H0407`, `H0415` |
-| R8 Store | Storing a value into a place adds the value's anchors to the anchor set of the place's root local. A value that depends on a local of the function may not be stored into a place rooted in a parameter, because parameters outlive the function's locals. | `H0416` |
+| R6 Call | Arguments satisfy R3, R4 or R5 for their modes; no two arguments overlap if either is in `edit` mode, and no edit loan of the call overlaps a loan held by another argument's value. The result's anchors are those given in [Section 5.6](#anchors){.xref}. Every root of each place passed in `edit` mode, of each place with interior mutability passed in `read` mode, and of each variable that a called closure captures for editing, gains the anchors of every argument value and of the callee. | `H0404` |
+| R7 Return | With a `from` clause, the returned value's anchors are static or covered by the clause; without one, they are static, the caller's region, or the contents of parameters whose types contain a type parameter that occurs in the result type. They never include a loan of a local, including a `take` parameter, nor the loan of a parameter that the clause does not name. | `H0407`, `H0415` |
+| R8 Store | Storing a value into a place, and adding anchors to it by R6, adds the anchors to the anchor set of every root of the place. When a root is a parameter or a captured variable, the anchors may not include a loan of a local or the loan of a parameter, because the place outlives both. | `H0416` |
 | R9 Destroy | When a place is destroyed, no live loan overlaps it. | `H0405` |
-| R10 Region | A place whose anchor set contains the anchor of a region block is declared inside that block, and that block lies within the innermost loop body around the allocation. | `H0408` |
+| R10 Region | Every root of a place whose anchor set contains a region anchor is a local declared inside the owner of that region value, and the owner lies within the innermost loop body around the allocation. | `H0408` |
 | R11 Thread boundary | A value passed to a parameter bounded by `sendable`, `shareable` or `unanchored` satisfies the bound ([Section 6.8](#concurrency){.xref}). | `H0601`, `H0602`, `H0603` |
 | R12 Unchecked | An operation listed in [Section 5.11](#unchecked){.xref} occurs in an unchecked context. | `H0801` |
 
@@ -180,7 +188,7 @@ Liveness is computed backward over the graph and the other components forward, t
 - **I4.** Every value held in a full place is valid for its type.
 - **I5.** For any two threads, the loans each holds on places reachable from the other are read loans of shareable types, or the places are disjoint.
 
-The initial state satisfies I. Each rule establishes that the corresponding step preserves I: R1, R4 and R5 preserve I1 and I2 at the point a loan is created; R2, R3 and R9 ensure that no action invalidates storage that a live loan refers to; R6 and R7 carry anchors across calls so that I3 holds in the caller; R8 and R10 ensure that region storage referenced by a live value is never released; R11 establishes I5 when values cross between threads; checked operations can only produce valid values, which gives I4; and every residual run-time check stops execution before an operation that would break I. Statements 1 to 7 of [Section 5.1](#safety-guarantee){.xref} follow from I. This argument is a proof outline: the rules have not been mechanised for Huros, and [Appendix B](#feasibility){.xref} records that status.
+The initial state satisfies I. Each rule establishes that the corresponding step preserves I: R1, R4 and R5 preserve I1 and I2 at the point a loan is created; R2, R3 and R9 ensure that no action invalidates storage that a live loan refers to; R6 and R7 carry anchors across calls so that I3 holds in the caller, and the implicit uses at function exit make the callee's view of liveness agree with the caller's; R8 records every place that can reach a stored value through its roots and keeps loans of locals and parameters out of places that outlive them; R10 ensures that region storage referenced by a live value is never released; R11 establishes I5 when values cross between threads, and the rule for module-level variables ([Section 3.2.6](#binding-declarations){.xref}) establishes it for the one kind of place that every thread can name; checked operations can only produce valid values, which gives I4; and every residual run-time check stops execution before an operation that would break I. Statements 1 to 7 of [Section 5.1](#safety-guarantee){.xref} follow from I. This argument is a proof outline: the rules have not been mechanised for Huros, and [Appendix B](#feasibility){.xref} records that status.
 
 ## Failure classes {#failure-classes}
 
@@ -193,7 +201,7 @@ The initial state satisfies I. Each rule establishes that the corresponding step
 | Use after free | A destroyed or moved place cannot be reached by any live loan (R3, R9) | Compile time |
 | Double free | One owner per value, and an empty place is never destroyed (R3) | Compile time |
 | Iterator invalidation | A `for` loop holds a read loan of its subject, so an edit of the subject inside the loop violates R5 | Compile time |
-| Data races | `sendable` and `shareable` bounds on every thread boundary (R11); closures obey the exclusivity rule | Compile time |
+| Data races | `sendable` and `shareable` bounds on every thread boundary (R11); closures obey the exclusivity rule; checked code only reads module-level variables, and only those of shareable types | Compile time |
 | Aliasing violations | The exclusivity rule (R4, R5, R6) | Compile time |
 | Integer overflow | Overflow traps unless proved impossible; `wrapping`, `saturating` and `checked` state other intentions | Compile time, or a run-time check (`T0002`) |
 | Invalid enumeration states | Closed variants; `E.convert` validates numbers; reinterpretation requires `unchecked` | Compile time, or `none` from `convert` |
@@ -202,20 +210,24 @@ The initial state satisfies I. Each rule establishes that the corresponding step
 
 ## Reconciling performance and safety {#reconciliation}
 
-Goal G1 asks for code no slower than an expert's hand-written code; goal G2 asks that no accepted program violate memory safety. Most of the guarantee costs nothing at run time, because temporal safety, aliasing, initialization, data races and validity are decided entirely by the compiler. The remaining run-time checks protect only against values the compiler cannot know: indices, arithmetic results, divisors, shift amounts and resource limits.
+Goal G1 asks that the hardware be the only speed limit; goal G2 asks that no accepted program violate memory safety. Most of the guarantee costs nothing at run time, because temporal safety, aliasing, initialization, data races and validity are decided entirely by the compiler. What remains are conditions on values that the compiler cannot know in general: indices, arithmetic results, divisors, shift amounts and resource limits. Each condition is part of the definition of the operation that needs it, so its test is the code an expert writes for that operation when the condition is not known in advance. The compiler removes the test wherever the flow facts prove the condition, the programmer can remove every test that remains, and the tools show which remain ([Section 1.5](#goal-conflicts){.xref}). Overflow stops the program instead of wrapping for the same reason the facts work: an addition that cannot wrap makes `index + 1` exactly one more than `index`, which is what lets the compiler prove the next access in range.
 
 ### Flow facts {#flow-facts}
 
-The compiler proves indices and arithmetic safe with **[flow facts]{.ix data-term="flow facts"}**: constraints of the form `a - b <= c`, where a and b are integer locals, lengths of local arrays, views and strings, or zero, and c is an integer constant. Facts are generated, removed and combined by fixed rules, so every conforming compiler proves exactly the same accesses.
+The compiler proves indices and arithmetic safe with **[flow facts]{.ix data-term="flow facts"}**: constraints of the form `a - b <= c`, where c is an integer constant and a and b are **terms**: zero, an integer local, or the length of a local array, view or string. A set of facts is kept closed under transitivity. Facts are generated, removed and combined by the following rules, in the order of evaluation of the program, so every conforming compiler proves exactly the same accesses.
 
-- A condition `a < b`, `a <= b`, `a > b`, `a >= b` or `a == b`, where each side is a fact term plus an optional constant, adds its constraint in the branch where it holds and the negated constraint in the other branch. In the branch where `a == 0` is false for an unsigned a, the fact `a >= 1` holds.
-- `for i in a until b` adds `a <= i` and `i <= b - 1` in the body; `for i in a to b` adds `a <= i` and `i <= b`.
-- Every unsigned local and every length is at least zero.
-- Assigning `x = y + c` replaces the facts about x with `x - y <= c` and `y - x <= -c`. Any other assignment to x removes the facts about x.
-- Creating an edit loan of a place, moving it or assigning it removes the facts about its length.
-- Where paths join, a fact holds if it holds on every incoming path.
+- **Ranges.** A term of an integer type lies within the range of its type; every length is at least zero and at most the maximum of `unsignedinteger`.
+- **Conditions.** A condition `a < b`, `a <= b`, `a > b`, `a >= b` or `a == b`, where each side is a term plus an optional integer constant, adds its constraint where it holds and the negated constraint where it does not. `p and q` adds the facts of both operands where it holds, `p or q` adds the negations of both where it does not, and `not p` exchanges the two. Where `a == 0` does not hold for an unsigned a, `a >= 1` holds.
+- **Constants and copies.** Initializing or assigning x with a compile-time constant k replaces the facts about x with `x - zero <= k` and `zero - x <= -k`. Assigning `x = y + c` or `x = y - c`, where y is a term other than x and c is a constant, replaces the facts about x with the two facts that fix `x - y` at c or at minus c.
+- **Increments.** Assigning `x = x + c` or `x = x - c`, including `x += c` and `x -= c`, shifts every fact about x by c.
+- **Other changes.** Any other assignment to x removes the facts about x. So do creating an edit loan of x, which includes passing it in `edit` mode, `for edit` over it and capturing it in a closure for editing, and moving out of x. For an array, view or string local, the same actions remove the facts about its length.
+- **Loops over ranges.** `for i in a until b` adds `a <= i` and `i <= b - 1` at the start of the body, and `for i in a to b` adds `a <= i` and `i <= b`. Each bound contributes only if it is a constant, or a term that the loop body does not change by any of the actions above; the range is evaluated once, so a bound that the body changes would no longer describe it.
+- **Joins.** Where paths join, a fact holds if it holds on every incoming path: each bound is the larger of the incoming bounds.
+- **Loop heads.** Let E be the facts on entry to a loop. The facts H at the loop's head start as E. The body is analysed from H, and N is the join of E with the facts at the end of the body and at each `continue` of the loop. The next H keeps each bound of H that is at least as large as the corresponding bound of N and removes every other bound, without closing the result again. This step is called **[widening]{.ix}**, and it repeats until H no longer changes. A loop nested in the body is analysed completely, by the same procedure, each time the body is analysed. The facts after the loop are the join of the facts at its exits, computed from the final H.
 
-An access `v[i + c]` is proved in range when the facts imply `i + c >= 0` and `i + c <= v.length - 1`. An operation `x + c` on an integer type is proved not to overflow when the facts bound x accordingly. The compiler keeps the set of facts closed under transitivity; with n tracked terms, adding a fact costs at most n squared operations, and so does joining two closed sets, because the element-wise maximum of two closed sets is closed. A conforming compiler must apply these rules completely.
+An access `v[i + c]` is proved in range when the facts imply `i + c >= 0` and `i + c <= v.length - 1`. An addition or subtraction of a constant on an integer term is proved not to overflow when the facts imply that the result lies within the range of the type.
+
+**Termination and cost.** With n terms there are at most n squared bounds. Each widening step either leaves H unchanged, which ends the iteration, or removes at least one bound, so the body of a loop is analysed at most n squared plus one times for each analysis of the code around it, and the analysis always terminates. Adding a fact to a closed set costs at most n squared operations, and so does joining two closed sets, because the element-wise maximum of two closed sets is closed. Nested loops multiply the iteration counts of their heads; how quickly loop heads stabilize in practice is recorded as an assumption in [Appendix B](#feasibility){.xref}. A conforming compiler applies these rules exactly, neither proving less nor more.
 
 The optimizer may remove further checks, but only checks proved by the rules above count for `pragma checks forbid`, so whether a program compiles never depends on the optimization level.
 
@@ -263,12 +275,11 @@ The following operations are allowed only in an **[unchecked]{.ix}** context: in
 | Calling an `unchecked function` | The preconditions in its `safety` documentation hold. |
 | Reading a field of an `overlay` structure | The bytes hold a valid value of that field's type. |
 | `assembly(...)` | The instructions respect the declared operands and clobbers, and the guarantee. |
-| Using a module-level variable whose type is not shareable | No other thread accesses it concurrently. |
-| `memory.reinterpret of T (value)` where some bit patterns of the source are invalid for T | The bits are a valid T. |
+| Assigning a module-level variable, lending it for editing, moving out of it, or using one whose type is not shareable | No other use of the variable, by another thread, by an interrupt or signal handler, or through a loan that is still live, overlaps or runs concurrently with this one. |
 | Calling a `targetfeature` function without a matching feature test | The processor supports the features. |
 | `pragma assume`, `pragma stackcheck off` (declaration level) | The asserted property holds. |
 
-Converting a value to its bits, such as `memory.reinterpret of unsignedinteger32 (1.5)`, is checked code when every bit pattern of the source is valid for the destination.
+Reinterpreting the bits of a value is checked when both types are **[plain]{.ix}**: integer and floating-point types, vectors and arrays of plain types, and structures whose fields are plain and whose layout has no padding bytes. Every bit pattern of a plain type is a valid value and every byte of it is initialized, so `memory.reinterpret of (unsignedinteger32, float32) (1.5)` is checked code. Every other reinterpretation uses the unchecked function `memory.uncheckedreinterpret`, whose obligation is that every byte the result uses comes from an initialized byte of the source and that the result is a valid value of its type, including the loan rules for any storage it refers to ([Section 9.10](#library-memory){.xref}).
 
 **Audit surface.** Every unchecked construct is visible to tools:
 
@@ -289,10 +300,12 @@ export structure Uart
     hardware.register of unsignedinteger32 status
 
 export function Uart openuart()
-    unchecked "0x4000C000 and 0x4000C018 are the UART0 data and status registers on this board"
+    unchecked "0x4000C000 and 0x4000C018 are the data and status registers of UART0"
+        constant dataaddress = pointer of unsignedinteger32.fromaddress(0x4000C000)
+        constant statusaddress = pointer of unsignedinteger32.fromaddress(0x4000C018)
         return Uart(
-            data = hardware.register of unsignedinteger32 (pointer of unsignedinteger32.fromaddress(0x4000C000)),
-            status = hardware.register of unsignedinteger32 (pointer of unsignedinteger32.fromaddress(0x4000C018))
+            data = hardware.register of unsignedinteger32 (dataaddress),
+            status = hardware.register of unsignedinteger32 (statusaddress)
         )
 
 export function send(edit Uart uart, view of unsignedinteger8 bytes)
@@ -309,7 +322,8 @@ export structure Bump
     editview of unsignedinteger8 storage
     unsignedinteger used
 
-export function optional of pointer of unsignedinteger8 reserve(edit Bump arena, unsignedinteger size, unsignedinteger alignment)
+export function optional of pointer of unsignedinteger8 reserve(edit Bump arena,
+        unsignedinteger size, unsignedinteger alignment)
     constant current = arena.storage.start.address + arena.used
     constant padding = (alignment - current % alignment) % alignment
     constant end = checked(arena.used + padding + size) else return none
@@ -317,19 +331,26 @@ export function optional of pointer of unsignedinteger8 reserve(edit Bump arena,
         return none
     constant offset = arena.used + padding
     arena.used = end
-    unchecked "offset + size is at most storage.length, checked above, and each byte range is handed out once"
+    unchecked "offset + size is at most storage.length, as checked; no range is given twice"
         return arena.storage.start.offset(offset)
 ```
 
-The entry point of a bare-metal program. No startup code is generated; the function never returns.
+The entry point of a bare-metal program, with the trap handler that every freestanding program declares ([Section 6.12](#hardware){.xref}). No startup code is generated; neither function returns.
 
 ```huros
+import diagnostics
 import hardware
 
 pragma entry
 pragma linkname "reset"
 function never reset()
     hardware.enableinterrupts()
+    while true
+        hardware.waitforinterrupt()
+
+pragma traphandler
+function never halt(diagnostics.trapinfo information)
+    ignore(information)
     while true
         hardware.waitforinterrupt()
 ```
@@ -485,15 +506,215 @@ import threads
 function main()
     constant counter = atomics.atomic of integer (0)
     function first()
-        counter.add(1, atomics.ordering.relaxed)
+        ignore(counter.add(1, atomics.ordering.relaxed))
     function second()
-        counter.add(1, atomics.ordering.relaxed)
+        ignore(counter.add(1, atomics.ordering.relaxed))
     threads.join(move first, move second)
     print("{counter.load(atomics.ordering.relaxed)}")
 ```
 
 ```output
 2
+```
+
+### Storing through a loan {#example-store-through-loan}
+
+A store through a loan changes the place the loan was taken from, so the stored value's anchors are recorded on every root of the place ([Section 5.5](#loans){.xref}).
+
+```huros-reject
+import memory
+from strings import text
+
+structure Holder
+    string label
+
+function main()
+    variable holder = Holder(label = "static")
+    if true
+        variable owned = text(memory.heap)
+        owned.append("temporary")
+        constant slot = edit holder
+        slot.label = owned
+    print(holder.label)
+```
+
+```diagnostic
+error H0405 in holder.huros at line 13, column 22
+  owned is destroyed at the end of its block while holder still refers to it
+
+  10 |         variable owned = text(memory.heap)
+     |                  ^^^^^ declared in the if block, which ends after line 13
+  13 |         slot.label = owned
+     |                      ^^^^^ a view of owned is stored through slot into holder
+  14 |     print(holder.label)
+     |           ^^^^^^ used here, after owned is destroyed
+
+  why: slot is an edit loan of holder, so a store through slot changes holder
+  help: declare owned before holder, in the same block, so that it lives longer
+```
+
+```huros
+import memory
+from strings import text
+
+structure Holder
+    string label
+
+function main()
+    variable owned = text(memory.heap)
+    variable holder = Holder(label = "static")
+    if true
+        owned.append("kept")
+        constant slot = edit holder
+        slot.label = owned
+    print(holder.label)
+```
+
+```output
+kept
+```
+
+### Keeping a loan of a parameter {#example-parameter-loan}
+
+A `text` argument is lent to the callee only for the call. A view of it may not be stored where the caller keeps it, because the caller cannot see that dependency. A `string` parameter receives the view itself, so the caller records that `holder` depends on `owned` (rule R6).
+
+```huros-reject
+import memory
+from strings import text
+
+structure Holder
+    string label
+
+function stash(edit Holder holder, text source)
+    holder.label = source
+```
+
+```diagnostic
+error H0416 in stash.huros at line 8, column 20
+  a view of source cannot be stored in holder, which outlives the call
+
+   7 | function stash(edit Holder holder, text source)
+     |                                    ^^^^^^^^^^^ lent to stash only until it returns
+   8 |     holder.label = source
+     |                    ^^^^^^ stored here, into a place the caller keeps
+
+  why: the caller may destroy source after the call, while holder still refers to it
+  help: take a string parameter, so that the caller sees what holder depends on
+```
+
+```huros
+import memory
+from strings import text
+
+structure Holder
+    string label
+
+function stash(edit Holder holder, string source)
+    holder.label = source
+
+function main()
+    variable owned = text(memory.heap)
+    owned.append("kept")
+    variable holder = Holder(label = "")
+    stash(edit holder, owned)
+    print(holder.label)
+```
+
+```output
+kept
+```
+
+### Editing what a running task uses {#example-task}
+
+An `edit` parameter is used at every exit of its function, because the caller keeps using it. Here the caller of `work` waits for the tasks in `tasks`, so the loan that `bump` holds stays live until `work` returns.
+
+```huros-reject
+import threads
+
+function main()
+    variable counter = 0
+    function work(edit threads.group tasks)
+        function bump()
+            counter += 1
+        tasks.start(move bump)
+        counter += 1
+    threads.scope(move work)
+    print("{counter}")
+```
+
+```diagnostic
+error H0403 in counter.huros at line 9, column 9
+  cannot edit counter while it is held for editing by bump
+
+   6 |         function bump()
+     |                  ^^^^ captures counter for editing
+   8 |         tasks.start(move bump)
+     |         ^^^^^ tasks now holds bump, and an edit parameter is used until work returns
+   9 |         counter += 1
+     |         ^^^^^^^ edit needed here
+
+  why: bump may be running on another thread at this point
+  help: update counter before starting the task, or make it an atomics.atomic of integer
+```
+
+```huros
+import threads
+
+function main()
+    variable counter = 0
+    function work(edit threads.group tasks)
+        counter += 1
+        function bump()
+            counter += 1
+        tasks.start(move bump)
+    threads.scope(move work)
+    print("{counter}")
+```
+
+```output
+2
+```
+
+### Changing a module-level variable {#example-module-variable}
+
+Checked code may only read a module-level variable, and only one of a shareable type, because the compiler cannot see every function that uses it at the same time ([Section 3.2.6](#binding-declarations){.xref}). An atomic changes through read loans, with each operation synchronized.
+
+```huros-reject
+variable integer total = 0
+
+function add(integer amount)
+    total += amount
+```
+
+```diagnostic
+error H0801 in total.huros at line 4, column 5
+  assigning the module-level variable total requires an unchecked context
+
+   1 | variable integer total = 0
+     |                  ^^^^^ declared at module level, where every thread can reach it
+   4 |     total += amount
+     |     ^^^^^ assigned here
+
+  why: the compiler cannot see which other functions use total at the same time
+  help: make total an atomics.atomic of integer, or pass it to add as an edit parameter
+```
+
+```huros
+import atomics
+
+variable atomics.atomic of integer total = atomics.atomic of integer (0)
+
+function add(integer amount)
+    ignore(total.add(amount, atomics.ordering.relaxed))
+
+function main()
+    add(2)
+    add(3)
+    print("{total.load(atomics.ordering.relaxed)}")
+```
+
+```output
+5
 ```
 
 ### Overlapping edit arguments {#example-aliasing}
@@ -589,7 +810,7 @@ error H0701 in increases.huros at line 5, column 12
    1 | pragma checks forbid bounds
      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ run-time bounds checks are forbidden in increases
    5 |         if values[index + 1] > values[index]
-     |            ^^^^^^^^^^^^^^^^^ known: index < values.length; needed: index + 1 < values.length
+     |            ^^^^^^^^^^^^^^^^^ known: index < values.length; index + 1 is not bounded
 
   help: iterate over 1 until values.length and compare values[index] with values[index - 1]
 ```

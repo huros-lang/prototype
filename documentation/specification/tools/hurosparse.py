@@ -28,11 +28,12 @@ ALIASES = {
     "var": "variable",
     "struct": "structure",
     "enum": "enumeration",
+    "float": "float64",
 }
 
 FIXED_TYPES = frozenset(
     """
-    boolean character string integer unsignedinteger float float16 bfloat16 float32
+    boolean character string integer unsignedinteger float16 bfloat16 float32
     float64 float128 nothing never
     """.split()
 )
@@ -109,6 +110,8 @@ def classify_word(word: str, line: int, column: int) -> Token:
     sized = SIZED_TYPE.match(word)
     if sized:
         base = {"int": "integer", "uint": "unsignedinteger"}.get(sized.group(1), sized.group(1))
+        if sized.group(2).startswith("0"):
+            raise HurosSyntaxError("H0012", f"the width in '{word}' has a leading zero", line, column)
         width = int(sized.group(2))
         if base == "integer" and not 2 <= width <= 128:
             raise HurosSyntaxError("H0012", f"signed integer width {width} is outside 2 to 128", line, column)
@@ -931,6 +934,9 @@ class Parser:
             return
         if self.accept_keyword("defer"):
             self.parse_expression()
+            if self.current.kind == "op" and self.current.value in ASSIGNMENT_OPERATORS:
+                self.advance()
+                self.parse_expression()
             return
         self.parse_expression()
         if self.current.kind == "op" and self.current.value in ASSIGNMENT_OPERATORS:
@@ -1029,7 +1035,7 @@ class Parser:
             if self.accept_keyword("to", "until"):
                 self.check_plain_string(self.expect_kind("string", "a string literal"))
             return
-        if token.is_op("-") or token.kind in ("int", "float"):
+        if token.is_op("-") or token.kind == "int":
             self.parse_numeric_pattern_literal()
             if self.accept_keyword("to", "until"):
                 self.parse_numeric_pattern_literal()
@@ -1060,8 +1066,8 @@ class Parser:
 
     def parse_numeric_pattern_literal(self) -> None:
         self.accept_op("-")
-        if self.current.kind not in ("int", "float"):
-            raise self.error("expected a numeric literal")
+        if self.current.kind != "int":
+            raise self.error("expected an integer literal")
         self.advance()
 
     def parse_unchecked_statement(self) -> None:
@@ -1128,26 +1134,34 @@ class Parser:
             self.parse_operation()
 
     def parse_operation(self) -> None:
-        self.parse_unary()
+        first = self.parse_unary()
         token = self.current
-        if token.kind == "op" and token.value in BITWISE_CHAIN_OPERATORS:
-            operator = token.value
-            while self.current.is_op(operator):
+        if token.kind == "op" and token.value in BITWISE_CHAIN_OPERATORS | SHIFT_OPERATORS:
+            family = "bitwise" if token.value in BITWISE_CHAIN_OPERATORS else "shift"
+            operands = [first]
+            if family == "bitwise":
+                while self.current.is_op(token.value):
+                    self.advance()
+                    operands.append(self.parse_unary())
+            else:
                 self.advance()
-                self.parse_unary()
-            self.reject_mixing("bitwise")
+                operands.append(self.parse_unary())
+            if any("arithmetic" in operand for operand in operands):
+                raise self.error("a negation cannot be an operand of a bitwise operator without parentheses", token, code="H0104")
+            self.reject_mixing(family)
             return
-        if token.kind == "op" and token.value in SHIFT_OPERATORS:
-            self.advance()
-            self.parse_unary()
-            self.reject_mixing("shift")
-            return
+        operands = [first]
+        arithmetic = False
         while self.current.kind == "op" and self.current.value in MULTIPLICATIVE_OPERATORS:
             self.advance()
-            self.parse_unary()
+            operands.append(self.parse_unary())
+            arithmetic = True
         while self.current.kind == "op" and self.current.value in ADDITIVE_OPERATORS:
             self.advance()
-            self.parse_term()
+            operands.extend(self.parse_term())
+            arithmetic = True
+        if arithmetic and any("bitwise" in operand for operand in operands):
+            raise self.error("a complement cannot be an operand of an arithmetic operator without parentheses", token, code="H0104")
         if self.current.kind == "op" and self.current.value in BITWISE_CHAIN_OPERATORS | SHIFT_OPERATORS:
             raise self.error("arithmetic and bitwise operators cannot be mixed without parentheses", code="H0104")
 
@@ -1156,17 +1170,31 @@ class Parser:
         if self.current.kind == "op" and self.current.value in mixing:
             raise self.error(f"a {family} operation cannot be combined with other operators without parentheses", code="H0104")
 
-    def parse_term(self) -> None:
-        self.parse_unary()
+    def parse_term(self) -> list[set[str]]:
+        operands = [self.parse_unary()]
         while self.current.kind == "op" and self.current.value in MULTIPLICATIVE_OPERATORS:
             self.advance()
-            self.parse_unary()
+            operands.append(self.parse_unary())
+        return operands
 
-    def parse_unary(self) -> None:
-        if self.accept_op("-", "~"):
-            self.parse_unary()
-            return
+    def parse_unary(self) -> set[str]:
+        """
+            Parses prefix operators and returns the operator families they belong to:
+            a complement is bitwise, and a minus sign is arithmetic unless it directly
+            precedes a numeric literal, where it forms a negative literal.
+        """
+        families: set[str] = set()
+        start = self.current
+        while self.current.is_op("-", "~"):
+            if self.current.is_op("~"):
+                families.add("bitwise")
+            elif self.ahead().kind not in ("int", "float"):
+                families.add("arithmetic")
+            self.advance()
+        if len(families) > 1:
+            raise self.error("a negation and a complement cannot be combined without parentheses", start, code="H0104")
         self.parse_prefix()
+        return families
 
     def parse_prefix(self) -> None:
         if self.accept_keyword("try", "must"):

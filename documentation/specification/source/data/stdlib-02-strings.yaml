@@ -98,6 +98,22 @@ functions:
       print("{word.contents().length}")
     output: |
       0
+  - name: clone
+    signature: export function text of A clone(string source, take A allocator) from allocator fails A.failure where A is memory.allocator
+    semantics: New text with the same contents as `source`, stored through `allocator`. A `text` place is coerced to `string`, so `message.clone(memory.heap)` copies a text.
+    errors: "`A.failure` when the allocation fails."
+    complexity: linear in the length of `source`
+    allocation: one buffer of the length of `source` through `allocator`
+    safety: The copy holds the allocator, but no loan of `source`.
+    imports: [memory]
+    example: |
+      variable original = strings.text(memory.heap)
+      original.append("copy me")
+      constant copy = original.clone(memory.heap)
+      original.clear()
+      print(copy)
+    output: |
+      copy me
   - name: startswith
     signature: export function boolean startswith(string value, string prefix)
     semantics: Whether `value` begins with the bytes of `prefix`.
@@ -265,7 +281,7 @@ functions:
     allocation: none
     safety: The result is a view of `bytes`.
     example: |
-      constant bytes = [104, 105]
+      constant array of (unsignedinteger8, 2) bytes = [104, 105]
       print(must strings.fromutf8(bytes))
     output: |
       hi

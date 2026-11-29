@@ -44,18 +44,18 @@ All widths are exact on every target. Alignment is given for the Huros layout ([
 | `float16` | 16 | sign bit | 2 | IEEE 754 binary16 | floating-point literal | finite values, infinities, NaN |
 | `bfloat16` | 16 | sign bit | 2 | 1 sign, 8 exponent and 7 fraction bits | floating-point literal | as above |
 | `float32` | 32 | sign bit | 4 | IEEE 754 binary32 | floating-point literal | as above |
-| `float64`, also written `float` | 64 | sign bit | 8 | IEEE 754 binary64 | floating-point literal | as above |
+| `float64` | 64 | sign bit | 8 | IEEE 754 binary64 | floating-point literal | as above |
 | `float128` | 128 | sign bit | 16 | IEEE 754 binary128 | floating-point literal | as above |
 
 The **storage size** of an integer of width N is the smallest of 1, 2, 4, 8 and 16 bytes that holds N bits. In a structure with `pragma layout bits` the integer occupies exactly N bits. A stored integer whose extension bits disagree with its value is invalid; checked code cannot create one.
 
-On targets whose hardware lacks an operation for a type (for example `float128` everywhere, `float16` arithmetic on many processors, or 64-bit division on 32-bit microcontrollers), the operation is performed by routines in the runtime support library. The result is identical; only the speed differs. (G1, G4)
+On targets whose hardware lacks an operation for a type (for example `float128` arithmetic on processors other than POWER9 and later and z/Architecture, `float16` arithmetic on many processors, or 64-bit division on 32-bit microcontrollers), the operation is performed by routines in the runtime support library. The result is identical; only the speed differs. (G1, G4)
 
 ## The convenience types {#convenience-types}
 
-`integer` and `unsignedinteger` have the width of an address on the target: 64 bits on 64-bit targets and 32 bits on 32-bit targets, including `arm64_32`. They are the types of lengths, indices and sizes, because those quantities are bounded by the address space; making them wider would cost every index operation on 32-bit hardware (G1). `integer` is distinct from `integer64` even where the widths agree, so a program that compiles for a 64-bit target compiles unchanged for a 32-bit target ([Section 4.18](#conversions){.xref}). Overflow traps on every target, so a computation that fits in 64 bits but not in 32 traps on the 32-bit target instead of producing a different value.
+`integer` and `unsignedinteger` have the width of an address on the target: 64 bits on 64-bit targets and 32 bits on 32-bit targets, including `arm64_32`. They are the types of lengths, indices and sizes, because those quantities are bounded by the address space; making them wider would cost every index operation on 32-bit hardware (G1). `integer` is distinct from `integer64` even where the widths agree, so every conversion between `integer` and a fixed-width type is written the same way on every target, and `T(x)` is accepted only where it is exact for both widths ([Section 4.18](#conversions){.xref}). Type checking therefore does not depend on the address width, with two exceptions: where `integer` has 32 bits, a literal that does not fit is error `H0309` and a compile-time computation that overflows is error `H0318`, because compile-time evaluation uses the widths of the compilation target ([Section 6.7](#compile-time){.xref}). Overflow traps on every target, so a computation that fits in 64 bits but not in 32 traps on the 32-bit target instead of producing a different value.
 
-`float` names the same type as `float64` on every target. Integer literals without context have type `integer`; floating-point literals without context have type `float64`.
+The alias `float` names `float64` on every target ([Section 2.8](#aliases){.xref}). Integer literals without an expected type have type `integer`, and floating-point literals have type `float64` ([Section 4.17](#inference){.xref}).
 
 ## Text {#text-types}
 
@@ -67,7 +67,7 @@ A **`character`** is one Unicode scalar value.
 
 ## Nothing and never {#unit-types}
 
-`nothing` has exactly one value and occupies no storage. A function without a result type returns `nothing`. `never` has no values; a function whose result type is `never` does not return, and an expression of type `never` may be used where any type is expected. `trap` and `process.exit` have result type `never`.
+`nothing` has exactly one value and occupies no storage. An exported function, an interface member or a foreign function declared without a result type returns `nothing`; in any other function an omitted result type is inferred, and it is `nothing` when no `return` carries a value ([Section 4.17](#inference){.xref}). `never` has no values; a function whose result type is `never` does not return, and an expression of type `never` may be used where any type is expected. `trap` and `process.exit` have result type `never`.
 
 ## Structures {#structure-types}
 
@@ -79,13 +79,14 @@ An enumeration value is exactly one of its variants. The set of variants is clos
 
 ## Arrays, views and editviews {#sequence-types}
 
-`array of (T, N)` holds exactly N elements of T inline; N is a compile-time constant. `view of T` is a read-only window onto a contiguous sequence of T stored elsewhere, and `editview of T` is a window through which the elements may be modified. A view is copyable; an editview is not, because two copies would be two exclusive windows onto the same elements.
+`array of (T, N)` holds exactly N elements of T inline; N is a compile-time constant. An array is created by an array literal with exactly N elements, such as `[1, 2, 3]`, or by a type call with one argument, `array of (T, N) (value)`, which creates an array whose N elements are copies of `value`; T must then be copyable. `view of T` is a read-only window onto a contiguous sequence of T stored elsewhere, and `editview of T` is a window through which the elements may be modified. A view is copyable; an editview is not, because two copies would be two exclusive windows onto the same elements.
 
 | Operation | Applies to | Result |
 |---|---|---|
 | `s.length` | arrays, views, editviews, `string` | number of elements, `unsignedinteger` |
 | `s[i]` | arrays, views, editviews | the element place; `i` has any unsigned integer type and must be in range ([Section 5.10](#reconciliation){.xref}) |
 | `s[a until b]`, `s[a to b]` | arrays, views, editviews, `string` | a view, editview or string of the range |
+| `array of (T, N) (value)` | arrays of a copyable T | an array of N copies of `value` |
 | `for x in s` | arrays, views, editviews, `string` | elements, or characters for `string` |
 
 An array, `collections.list` or `strings.text` place passed where a view is expected is coerced to a view of its elements, and an editable place passed where an editview is expected is coerced to an editview ([Section 4.18](#conversions){.xref}). Library collections provide indexing by declaring the functions `elements` and `editelements`, which return a view and an editview; indexing such a value indexes that view.
@@ -110,6 +111,8 @@ Every nested function and anonymous function that captures variables is a **clos
 
 `read T` and `edit T` are the types of **[loans]{.ix data-term="loan"}**: temporary access to a value of type T stored in a place owned by someone else. A parameter written `edit Buffer target` has the loan type `edit Buffer`. Loan types may also appear as the result type of a function with a `from` clause, as the type of a local `constant`, as the type of a field, and as a type argument, as in `optional of read Entry`. A loan is used like the value it refers to: fields are selected through it, operators apply to the referent, and a copyable referent is copied when a value is needed. An `edit` loan may be assigned to, which replaces the referent. A loan is never null and never outlives its place ([Chapter 5](#safety){.xref}).
 
+A `read` loan of a `read` loan is the inner loan itself: `read read T` is `read T`, so a parameter of type A in the default `read` mode, with A a loan type `read T`, receives that loan. This is what lets a loan type such as `read memory.arena` satisfy an interface whose functions take the conforming type in `read` mode ([Section 9.10](#library-memory){.xref}).
+
 ## Pointers {#pointer-types}
 
 `pointer of T` is a machine address that is never zero. Pointers may be created, copied, compared and converted to `unsignedinteger` in checked code with `addressof(place)` and `p.address`. Reading or writing through a pointer, offsetting it and creating one from an integer require `unchecked` ([Section 5.11](#unchecked){.xref}). `optional of pointer of T` represents a nullable address with zero as `none`, which is the form used in foreign signatures. (G4)
@@ -120,7 +123,9 @@ Every nested function and anonymous function that captures variables is a **clos
 
 ## Dynamic interface values {#dynamic-types}
 
-`dynamic of I` is a read loan of a value of some type that satisfies the interface I, together with the address of that type's table of functions for I; `editdynamic of I` is the edit form. Calls through it are indirect. A value is coerced to `dynamic of I` where one is expected. An interface can be used dynamically when each of its required functions takes the conforming type exactly once, as the first parameter, in `read` or `edit` mode, and has no type parameters of its own. Owning a value of unknown type requires the library type `memory.box of (dynamic of I)`. (G6)
+`dynamic of I` is a read loan of a value of some type that satisfies the interface I, together with the address of that type's table of functions for I; `editdynamic of I` is the edit form. Calls through it are indirect. A value is coerced to `dynamic of I` where one is expected. An interface can be used dynamically when each of its required functions takes the conforming type exactly once, as the first parameter, in `read` or `edit` mode, and has no type parameters of its own.
+
+Owning a value of unknown type uses `memory.box of (dynamic of I, A)`. A `memory.box of (T, A)` whose T satisfies I is coerced to it where it is expected; the conversion moves the box and keeps its anchors. The box stores the address of the value and of T's table for I, and the table also records T's size, alignment and cleanup function, so destroying the box destroys the value and releases its block correctly. Its `contents` and `editcontents` functions give the value as `dynamic of I` and `editdynamic of I`. (G6)
 
 ## Generics and interfaces {#generics}
 
@@ -137,7 +142,8 @@ function T firstof(view of T values, T fallback) where T is copyable
         return fallback
     return values[0]
 
-function unsignedinteger capacityof(read Ring of (T, capacity) ring) where T is type, capacity is unsignedinteger
+function unsignedinteger capacityof(read Ring of (T, capacity) ring) where T is type,
+        capacity is unsignedinteger
     return capacity
 ```
 
@@ -150,7 +156,7 @@ A **bound** follows `is` in a `where` clause and is one of the following.
 | a function type | The type is callable with that signature; closures and function values satisfy it. |
 | a scalar type such as `unsignedinteger` | The parameter is a compile-time value of that type. |
 
-Several bounds are joined with `and`. Inside the generic declaration, the associated types of a bound interface are written as properties of the parameter, as in `Collection.item`. The compiler derives four interfaces for every type: **copyable** ([Section 4.6](#structure-types){.xref}), **sendable** and **shareable** ([Section 6.8](#concurrency){.xref}), and **unanchored**, which holds when no value of the type can depend on any storage except static storage ([Section 5.6](#anchors){.xref}).
+Several bounds are joined with `and`. Inside the generic declaration, the associated types of a bound interface are written as properties of the parameter, as in `Collection.item`. The compiler derives five interfaces for every type: **copyable** ([Section 4.6](#structure-types){.xref}), **sendable** and **shareable** ([Section 6.8](#concurrency){.xref}), **unanchored**, which holds when no value of the type can depend on any storage except static storage ([Section 5.6](#anchors){.xref}), and **plain**, which holds when every bit pattern of the type's size is a valid value and the type has no padding bytes ([Section 5.11](#unchecked){.xref}).
 
 Generic code is checked once, against its bounds, at its declaration, so an error inside a generic function is reported where it is written and not at a distant use. Each instantiation is compiled separately for its type arguments; there is no run-time type information and no boxing. (G1, G3)
 
@@ -159,11 +165,13 @@ Generic code is checked once, against its bounds, at its declaration, so an erro
 Type inference in Huros is local: it never crosses a function boundary except through declared signatures.
 
 1. **Local bindings.** A `constant` or `variable` without a type has the type of its initializer.
-2. **Expected types.** A declared type, a parameter type, a declared result type and the type of an assignment target are expected types. They decide the type of literals, `none`, array literals, unqualified variant names, the parameter types of anonymous functions, and the omitted trailing type arguments of type calls. An expression whose type cannot be determined is error `H0310`.
-3. **Literals.** Without an expected type, integer literals are `integer`, floating-point literals are `float64` and string literals are `string`.
-4. **Result types.** A function that is not exported may omit its result type; it is the type of the values of its `return` statements, which must all have the same type, or `nothing` when no `return` carries a value. `main` and nested functions follow this rule. An exported function, an exported constant and an interface member must state their types (`H0304`). A function that is part of a recursive cycle of calls within its module must state its result type (`H0303`), because its type would otherwise depend on itself. `fails` and `from` clauses are never inferred.
-5. **Generic arguments.** At a call of a generic function, type arguments are found by matching parameter types against argument types from left to right, and then against the expected result type. A parameter still undetermined is error `H0310`; `f of integer (...)` supplies arguments explicitly.
-6. **Separate compilation.** Inference never needs another module's function bodies: everything an importer relies on is a declared signature recorded in the module's interface file ([Section 7.10](#interface-files){.xref}). The inferred result type of a non-exported function is never visible outside its module, so changing it cannot affect another module.
+2. **Expected types.** An expression in one of the following positions has an **expected type**: the initializer of a binding with a declared type; an argument, which expects its parameter's type; the value of a `return`, which expects the declared result type; the value of an assignment, which expects the type of the target; an element of an array literal, which expects the element type of the array or view type expected of the literal; a pattern, which expects the type of the `match` subject; and the positions of rules 3 and 4. The expected type decides the type of literals, `none`, array literals, unqualified variant names, the parameter types of anonymous functions and the omitted trailing type arguments of type calls. An expression whose type cannot be determined is error `H0310`.
+3. **Operands.** The two operands of an arithmetic, bitwise or comparison operator other than a shift, and the two sides of `is`, have one type. When the type of one operand is determined without an expected type, the other operand expects it: in `values.length == 0` the literal is an `unsignedinteger`, in `index - 1` it has the type of `index`, and in `target.os != windows` the name `windows` is a variant of the type of `target.os`. When neither is determined, both expect the expected type of the whole expression if the operator is arithmetic or bitwise, and otherwise both take the defaults of rule 5. The amount of `<<` and `>>` is typed on its own, and a literal amount is an `unsignedinteger`.
+4. **Indices and ranges.** An index expects `unsignedinteger`, so `values[0]` is accepted; an index whose type is determined otherwise must be an unsigned integer type. The two bounds of a range are typed like the operands of rule 3, and a range used as an index expects `unsignedinteger` bounds.
+5. **Defaults.** An integer literal without an expected type is `integer`, a floating-point literal is `float64`, and a string literal is `string`.
+6. **Result types.** A function that is not exported, not an interface member and not foreign may omit its result type. Its result type is then the type of the values of its `return` statements, which must all have the same type, or `nothing` when no `return` carries a value; `main` and nested functions follow this rule. In an exported function, an interface member and a foreign function, an omitted result type means `nothing` and is never inferred, so the signature alone fixes the type; returning a value from such a function is error `H0304`, as is an exported constant without a type. A function that is part of a recursive cycle of calls within its module must state its result type (`H0303`), because its type would otherwise depend on itself. `fails` and `from` clauses are never inferred.
+7. **Generic arguments.** At a call of a generic function, type arguments are found by matching parameter types against argument types from left to right, skipping the arguments whose types need an expected type, such as literals, `none` and anonymous functions; those arguments are then typed with the parameter types found, and the expected result type is used last. A parameter still undetermined is error `H0310`; `f of integer (...)` supplies arguments explicitly.
+8. **Separate compilation.** Inference never needs another module's function bodies: everything an importer relies on is a declared signature recorded in the module's interface file ([Section 7.10](#interface-files){.xref}). The inferred result type of a non-exported function is never visible outside its module, so changing it cannot affect another module.
 
 ## Conversions {#conversions}
 
@@ -186,9 +194,9 @@ The complete list of implicit coercions follows. No other conversion happens wit
 1. Literal typing ([Section 2.9](#literals){.xref}).
 2. A value of T to `optional of T`.
 3. An expression of type `never` to any type.
-4. An array, list or text place to a view or `string` of its contents, and an editable place to an editview.
+4. An array, list or text place, or an array literal, to a view or `string` of its contents, and an editable place to an editview. A view of an array literal refers to a temporary that lives until the end of the statement.
 5. An `editview of T` to a `view of T`, and an `edit T` loan to a `read T` loan.
-6. A closure to its erased function type, and a value whose type satisfies I to `dynamic of I`.
+6. A closure to its erased function type, a value whose type satisfies I to `dynamic of I`, and a `memory.box of (T, A)` whose T satisfies I to `memory.box of (dynamic of I, A)`.
 7. A loan of a copyable type to a copy of its referent where a value is needed.
 
 ## Arithmetic and overflow {#arithmetic}

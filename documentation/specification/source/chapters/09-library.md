@@ -44,7 +44,7 @@ A type followed by a member name gives a property of the type. All of them are e
 
 ## Standard interfaces {#standard-interfaces}
 
-The prelude declares the interfaces that the language itself relies on. The compiler derives `copyable`, `sendable`, `shareable` and `unanchored`; they have no functions, and a program cannot declare conformance to them except through `pragma assume` ([Section 6.8](#concurrency){.xref}).
+The prelude declares the interfaces that the language itself relies on. The compiler derives `copyable`, `sendable`, `shareable`, `unanchored` and `plain`; they have no functions, and a program cannot declare conformance to them except through `pragma assume` ([Section 6.8](#concurrency){.xref}).
 
 ```huros
 export interface equatable of T
@@ -91,6 +91,37 @@ export interface divisible of T
 
 export interface negatable of T
     function T negate(T value)
+```
+
+**Formatting values.** `formatter` is the destination of `format` and `debugformat`: the text being built by an interpolation, by `print` or by a writer. The prelude gives it three functions, which are everything a type needs to implement `printable`.
+
+| Function | Behaviour |
+|---|---|
+| `function write(edit formatter output, string text)` | Appends `text`. |
+| `function writecharacter(edit formatter output, character value)` | Appends one character. |
+| `function writevalue(edit formatter output, T value) where T is printable` | Appends the text of `value`, formatted without format words. |
+
+The format words that apply to every type, `width`, `left`, `right`, `center` and `debug`, are handled by the formatter: `debug` calls `debugformat` instead of `format`, and padding is added around the text the function writes. When a hole asks for right or centered alignment, the formatter first collects that text in the result region of the enclosing statement, so that it can measure it; no other storage is used. The other format words apply only to numbers and strings, and are error `H0311` on any other type.
+
+```huros
+structure Point
+    integer x
+    integer y
+
+function format(Point value, edit formatter output)
+    output.write("(")
+    output.writevalue(value.x)
+    output.write(", ")
+    output.writevalue(value.y)
+    output.write(")")
+
+function main()
+    constant corner = Point(x = 3, y = -4)
+    print("{corner} and [{corner as width 10 right}]")
+```
+
+```output
+(3, -4) and [   (3, -4)]
 ```
 
 A `for` loop over a subject of type `Collection` uses `iterable` (`for x in c`), `editable` (`for edit x in c`) or `consumable` (`for x in move c`). The loop holds a read loan, an edit loan or ownership of the subject for its whole duration, which is what rejects iterator invalidation ([Section 5.12](#example-iterator){.xref}). Because `next` returns items derived from the collection rather than from the position, the items of a read iteration may be kept for as long as the collection is held.

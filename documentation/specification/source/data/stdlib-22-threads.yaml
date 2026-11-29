@@ -7,8 +7,8 @@ description: |
   The structured functions `join`, `scope` and `parallelfor` return only after every task they started has finished, so tasks may hold loans of the caller's locals; `spawn` creates a thread that may outlive its caller, so its task must be `unanchored` ([Section 6.8](#concurrency){.xref}). Every thread has its own result region, 1 MiB by default.
 types:
   handle:
-    declaration: export structure handle of R
-    semantics: A thread started by `spawn`; it must be waited for or detached (`H0307`).
+    declaration: export structure handle of R where R is sendable and unanchored
+    semantics: A thread started by `spawn`. `wait` returns the thread's result and `detach` lets it run on; a handle destroyed without either waits for the thread to finish and destroys its result.
   group:
     declaration: export structure group
     semantics: The set of tasks of one `scope` call.
@@ -88,8 +88,8 @@ functions:
     output: |
       4950
   - name: spawn
-    signature: export function handle of R spawn(take F task) where F is function R () and sendable and unanchored, R is sendable
-    semantics: Starts a thread that runs `task`.
+    signature: export function handle of R spawn(take F task) where F is function R () and sendable and unanchored, R is sendable and unanchored
+    semantics: Starts a thread that runs `task`. The result must be `unanchored` as well, because the new thread's result region ends with the thread.
     errors: Thread creation failure traps with `T0012`.
     complexity: thread start-up
     allocation: a thread stack and result region
@@ -102,11 +102,11 @@ functions:
     output: |
       42
   - name: wait
-    signature: export function R wait(take handle of R thread) where R is sendable
-    semantics: Waits for the thread and returns its result. `detach` lets it run on unobserved.
+    signature: export function R wait(take handle of R thread) where R is sendable and unanchored
+    semantics: Waits for the thread and returns its result. `detach` lets it run on unobserved; its result is destroyed when it finishes.
     related:
       - name: detach
-        signature: export function detach(take handle of R thread) where R is sendable
+        signature: export function detach(take handle of R thread) where R is sendable and unanchored
     errors: none; a trap in the thread has already ended the process
     complexity: the thread's remaining run time
     allocation: none

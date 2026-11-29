@@ -38,14 +38,14 @@ function string sizename(integer bytes)
 
 Errors are values. A function that can fail declares the error type with `fails`; any type may be an error type, and an enumeration is the usual choice. `fail expression` ends the function with that error. There are no exceptions, and no unwinding tables are generated. (G1, G3)
 
-A call of a failable function must be handled at the call site, in one of five ways; leaving it unhandled is error `H0306`.
+A call of a failable function must be handled at the call site; leaving it unhandled is error `H0306`. It is handled by one of the forms below, or by any other use of its value as an `outcome of (T, E)`, such as testing it with `is` or passing it to `ignore`.
 
 | Form | Effect |
 |---|---|
 | `try call` | On failure, the enclosing function fails with the same error. The enclosing function's error type must be the same type, or an enumeration with exactly one variant whose single payload has the callee's error type, in which case the error is wrapped in that variant. |
 | `must call` | On failure, the program traps with `T0004`; the trap report includes the error's text when its type is `printable`. |
 | `call else fallback` | On failure, the fallback is used; the error is discarded. |
-| `constant result = call` | The value has type `outcome of (T, E)` and must be used (`H0307`). |
+| `constant result = call` | The value has type `outcome of (T, E)`; a bound outcome must be used (`H0307`). |
 | `match call` | Cases `success(value)` and `failure(error)` handle both outcomes. |
 
 The same forms apply to optional values: `try` returns `none` from a function whose result type is optional, `must` traps on `none`, and `else` supplies a value. In a function that declares `fails E`, `try` cannot be applied to an optional because there is no error value to report; `else fail` supplies one.
@@ -152,11 +152,11 @@ Huros programs run on operating-system threads created by the `threads` module. 
 - **sendable**: a value can be moved to another thread, or an edit loan of it can be used by another thread.
 - **shareable**: read loans of a value can be used by several threads at the same time.
 
-Scalars, `string` and unanchored owned values of such types are both. A structure, tuple, array, optional or enumeration is sendable or shareable when all its components are. `read T` is sendable and shareable when T is shareable; `edit T` is sendable when T is sendable. `view of T` is sendable and shareable when T is shareable; `editview of T` is sendable when T is sendable. Pointers are neither. `memory.cell of T`, which allows mutation through read loans on one thread, is sendable but not shareable. Atomics, `sync.mutex of T`, `sync.readwritelock of T` and `sync.channel of T` are shareable when their contents are sendable. A closure is sendable when all its captures are, and shareable when all its captures are shareable and it has no edit captures. `pragma assume` asserts either property for a structure that holds pointers and is listed in the audit report.
+Scalars, `string` and unanchored owned values of such types are both. A structure, tuple, array, optional or enumeration is sendable or shareable when all its components are. `read T` is sendable and shareable when T is shareable; `edit T` is sendable when T is sendable. `view of T` is sendable and shareable when T is shareable; `editview of T` is sendable when T is sendable. Pointers are neither. `memory.cell of T`, which allows mutation through read loans on one thread, is sendable but not shareable. Atomics, `sync.mutex of T` and the channel endpoints `sync.sender` and `sync.receiver` are shareable when their contents are sendable; `sync.readwritelock of T` is shareable when T is sendable and shareable, because several readers use the value at the same time. A closure is sendable when all its captures are, and shareable when all its captures are shareable and it has no edit captures. `pragma assume` asserts either property for a structure that holds pointers and is listed in the audit report.
 
 **Threads.**
 
-- `threads.spawn(task)` runs a closure on a new thread and returns a handle that must be joined or detached (`H0307`). The closure must be `sendable` and `unanchored`, because the new thread may outlive the caller's locals.
+- `threads.spawn(task)` runs a closure on a new thread and returns a handle, which is passed to `threads.wait` for the result or to `threads.detach`; a handle destroyed without either waits for its thread to finish. The closure and its result must be `sendable` and `unanchored`, because the new thread may outlive the caller's locals and its result region ends with it.
 - `threads.join(first, second)` runs two closures in parallel and returns when both have finished. Because it returns only after both have finished, the closures may hold loans of the caller's locals; they need only be `sendable`.
 - `threads.scope(body)` passes a group to `body`; closures started with `group.start(task)` may hold loans of anything that outlives the `scope` call, and all of them have finished when `scope` returns.
 - `threads.parallelfor(range, body)` calls `body` for each index of a range on several threads; `body` must be `shareable`.
@@ -191,11 +191,11 @@ The two closures edit different variables and read shared, immutable views, so t
 
 **Memory model.** A program without data races, which every checked program is, behaves as if the operations of all threads were interleaved in some order consistent with each thread's program order. Atomic operations take an ordering from `atomics.ordering`: `relaxed`, `acquire`, `release`, `acquirerelease` and `sequential`, with the semantics of LLVM's monotonic, acquire, release, acq_rel and seq_cst orderings. Fences are `atomics.fence(ordering)`. Atomic types exist for integers up to 64 bits, `boolean` and pointers on every target, and for 128-bit integers where `target.hasfeature("atomic128")` holds. (G4)
 
-**Thread-local storage.** A module-level variable declared with `pragma threadlocal` has one instance per thread. Because only its own thread can reach an instance, its type need not be shareable.
+**Thread-local storage.** A module-level variable declared with `pragma threadlocal` has one instance per thread. It follows the rule for all module-level variables ([Section 3.2.6](#binding-declarations){.xref}): checked code may only read it and lend it for reading, and only when its type is shareable, because a signal or interrupt handler running on the same thread reaches the same instance. Per-thread state that checked code changes is kept in locals and passed as parameters; `pragma threadlocal` serves unchecked code such as allocator caches.
 
 **Event-driven input and output.** `io.poller` waits for readiness of many sockets and files at once. A server keeps the state of each connection in an ordinary structure and advances it when the poller reports readiness. This is how servers handle many connections without coroutines (G6).
 
-**GPU kernels.** A function with `pragma callingconvention ptxkernel` compiled for the `nvptx64-nvidia-cuda` target is a GPU kernel. Every GPU thread runs the kernel with the same arguments. Kernel parameters are views of shareable types, which all threads read, and `gpu.outputview of T`, whose only element access, `mine()`, returns the element at the thread's global index; distinct threads therefore write distinct elements, and data races are excluded by construction. Shared block memory is reached only through unchecked operations of the `gpu` module, because its safety depends on barrier placement that the compiler does not verify. Launching a kernel from host code is an unchecked call, since the host compiler cannot verify the kernel's signature across the device boundary ([Section 9.27](#library-gpu){.xref}).
+**GPU kernels.** A function with `pragma callingconvention ptxkernel` compiled for the `nvptx64-nvidia-cuda` target is a GPU kernel. Every GPU thread runs the kernel with the same arguments. Kernel parameters are views of shareable types, which all threads read, and `gpu.outputview of T`, whose only element access, `mine()`, returns the element at the thread's global index. The global index is the thread's position in the whole launch, counting through all three dimensions of the block and of the grid, so distinct threads of one launch have distinct global indices and write distinct elements. Launching a kernel from host code is an unchecked call, since the host compiler cannot verify the kernel's signature across the device boundary; its obligations include that the memory of each output does not overlap the memory of any other argument ([Section 9.27](#library-gpu){.xref}). Under those obligations, data races between GPU threads are excluded by construction. Shared block memory is reached only through unchecked operations of the `gpu` module, because its safety depends on barrier placement that the compiler does not verify.
 
 ## Modules, packages and visibility {#modules}
 
@@ -226,7 +226,8 @@ A Huros function becomes callable from foreign code when it is exported, has `pr
 ```huros
 pragma linkname "write"
 pragma callingconvention system
-foreign function integer systemwrite(integer32 descriptor, pointer of unsignedinteger8 data, unsignedinteger count)
+foreign function integer systemwrite(integer32 descriptor, pointer of unsignedinteger8 data,
+        unsignedinteger count)
 
 function integer writestandardoutput(view of unsignedinteger8 bytes)
     if bytes.length == 0
@@ -271,13 +272,14 @@ A target is **hosted** when it has an operating system and **freestanding** othe
 
 **Device registers.** `hardware.register of T` performs volatile loads and stores of a device register. Creating one from an address is unchecked; using it is checked ([Section 5.11](#unchecked){.xref}).
 
-**Interrupts.** A function with `pragma callingconvention interrupt` is an interrupt handler on targets that define one; `pragma section` places vector tables. Handlers may use the result region ([Section 5.7](#result-regions){.xref}).
+**Interrupts.** A function with `pragma callingconvention interrupt` is an interrupt handler on targets that define one; `pragma section` places vector tables. Handlers may use the result region ([Section 5.7](#result-regions){.xref}). A handler shares data with the code it interrupts through module-level variables, so the rule of [Section 3.2.6](#binding-declarations){.xref} applies to it unchanged: in checked code it reads shareable variables and changes atomics, and any other access is unchecked.
 
 **Instruction set features.** `pragma targetfeature` compiles one function for additional features. Such a function may be called from code compiled without those features only inside the true branch of `if simd.supports("feature")`, a run-time test, or where `target.hasfeature("feature")` holds at compile time (`H0704`).
 
 ```huros
 import simd
 
+pragma when target.architecture == x64
 pragma targetfeature "avx2"
 function integer32 sumwide(view of integer32 values)
     variable integer32 total = 0
@@ -286,8 +288,9 @@ function integer32 sumwide(view of integer32 values)
     return total
 
 function integer32 sumall(view of integer32 values)
-    if simd.supports("avx2")
-        return sumwide(values)
+    if target.architecture == x64
+        if simd.supports("avx2")
+            return sumwide(values)
     variable integer32 total = 0
     for value in values
         total += value
@@ -302,7 +305,8 @@ function unsignedinteger64 timestamp()
     variable unsignedinteger32 low = 0
     variable unsignedinteger32 high = 0
     unchecked "rdtsc writes only eax and edx, which are declared as outputs"
-        assembly("rdtsc", output(low, "eax"), output(high, "edx"), options("nomemory", "nostack"))
+        assembly("rdtsc", output(low, "eax"), output(high, "edx"),
+            options("nomemory", "nostack"))
     return (unsignedinteger64(high) << 32) | unsignedinteger64(low)
 ```
 

@@ -59,10 +59,14 @@ terms:
     definition: The transfer of ownership of a value out of a place, which leaves the place empty.
   - term: outcome
     definition: The value of a call to a failable function that was not handled at the call, with variants `success` and `failure`.
+  - term: owner
+    definition: 'For a value in a result region, the block or statement whose end releases its storage: the outermost block that declares a local place the value is stored in, or else the statement that created it.'
   - term: package
     definition: A directory with a manifest, its modules, and its dependencies.
   - term: place
     definition: A location that holds a value, such as a variable, field, element or the referent of a loan.
+  - term: plain
+    definition: Derived property of a type whose every bit pattern is a valid value and which has no padding bytes, such as the integer and floating-point types; reinterpreting one plain type as another is checked code.
   - term: pragma
     definition: A compiler directive from a fixed list, written `pragma` name arguments.
   - term: prelude
@@ -72,7 +76,9 @@ terms:
   - term: residual check
     definition: A run-time check the compiler could not discharge with flow facts; listed by `huros check --report checks`.
   - term: result region
-    definition: A per-thread stack of memory that holds values of run-time size returned from functions, released at block exit.
+    definition: A per-thread stack of memory that holds values of run-time size returned from functions; each value's storage is released when its owner ends.
+  - term: root
+    definition: Of a place, a local, parameter or captured variable whose value a write to the place can change; a place reached through a loan or editview is also rooted in the places that loan was taken from.
   - term: sendable
     definition: A type whose values may move to, or be edited by, another thread.
   - term: shareable
@@ -95,3 +101,5 @@ terms:
     definition: An `unchecked` block, where operations whose safety the compiler cannot verify are allowed.
   - term: view
     definition: A read-only window onto contiguous elements stored elsewhere, made of an address and a length.
+  - term: widening
+    definition: The step of the flow-fact analysis at a loop head that removes every bound that grew weaker in the last iteration, which makes the analysis terminate.

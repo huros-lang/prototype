@@ -323,7 +323,7 @@ groups:
   - key: wasm
     title: WebAssembly targets
     intro: |
-      WebAssembly modules run in a WebAssembly engine, which is a virtual machine, so all of them are counted with emulation. Wasmtime and Node are installed on `ubuntu-24.04`; headless browsers are not needed for any target in the matrix.
+      WebAssembly modules run in a WebAssembly engine, which is a virtual machine, so all of them are counted with emulation. Node.js is preinstalled on `ubuntu-24.04`; Wasmtime is not, so each WebAssembly job installs a pinned Wasmtime release and verifies the archive's hash. Headless browsers are not needed for any target in the matrix.
     entries:
       - id: wasm32-unknown-unknown
         status: emulated
@@ -622,8 +622,8 @@ groups:
         how: QEMU `virt` machine.
         basis: Verified.
       - id: bpfel-unknown-none
-        status: native
-        how: Programs are loaded into the runner's Linux kernel with its BPF test-run facility, using the runner's administrator access.
+        status: emulated
+        how: Programs are loaded into the runner's Linux kernel with its BPF test-run facility, using the runner's administrator access. They run in the kernel's BPF virtual machine, so, like WebAssembly, this target is counted with emulation.
         basis: Verified that hosted Linux runners grant administrator access and that the kernel provides the facility.
       - id: bpfeb-unknown-none
         status: link

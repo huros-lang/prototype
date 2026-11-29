@@ -191,6 +191,41 @@ class RejectedPrograms(unittest.TestCase):
     def test_module_pragma_out_of_place(self):
         self.assertRejected("function f()\n    pragma module checks forbid\n    pass\n", "H0101")
 
+    def test_complement_in_arithmetic(self):
+        self.assertRejected("constant x = ~a + b\n", "H0104", statements=True)
+
+    def test_negation_in_bitwise(self):
+        self.assertRejected("constant x = -a & b\n", "H0104", statements=True)
+
+    def test_negation_of_complement(self):
+        self.assertRejected("constant x = -~a\n", "H0104", statements=True)
+
+    def test_width_with_leading_zero(self):
+        self.assertRejected("constant int08 x = 1\n", "H0012", statements=True)
+
+    def test_width_out_of_range(self):
+        self.assertRejected("constant int1 x = 1\n", "H0012", statements=True)
+
+    def test_float_pattern(self):
+        self.assertRejected("match x\n    case 1.5\n        pass\n    else\n        pass\n", "H0101", statements=True)
+
+
+class OperatorFamilies(unittest.TestCase):
+    def test_negative_literal_in_bitwise(self):
+        parse_statements("constant x = mask & -1\n")
+
+    def test_parenthesized_mixing(self):
+        parse_statements("constant x = (~a) + b\nconstant y = (-a) & b\n")
+
+    def test_member_numbers(self):
+        parse_statements("constant x = pair.0.1\n")
+
+    def test_deferred_assignment(self):
+        parse_statements("defer count += 1\nconstant x = 1\n")
+
+    def test_float_alias(self):
+        parse_statements("constant float x = 1.5\n")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -5,13 +5,28 @@ from __future__ import annotations
 import html
 import re
 
+from errors import BuildError
 from hurosparse import ALIASES, FIXED_TYPES, KEYWORDS, SIZED_TYPE
 
+# Code is rendered without automatic line breaks, so every line must fit its box.
+# The limits follow from the page: 172 mm of text width, less the box padding,
+# divided by the advance of the code font (0.6 em) at 7.9 pt, or 7.4 pt for the
+# target matrix and directory trees.
+CODE_LINE_LIMIT = 94
+WIDE_CODE_LINE_LIMIT = 102
+WIDE_LANGUAGES = {"matrix", "tree"}
+
+
+def check_line_lengths(language: str, code: str) -> None:
+    limit = WIDE_CODE_LINE_LIMIT if language in WIDE_LANGUAGES else CODE_LINE_LIMIT
+    for number, line in enumerate(code.split("\n"), start=1):
+        if len(line) > limit:
+            raise BuildError(f"{language} code line {number} has {len(line)} characters, more than {limit}:\n{line}")
+
 LABELS = {
-    "huros": "Huros",
-    "huros-fragment": "Huros",
+    "huros-fragment": "Huros statements",
     "huros-reject": "Huros, rejected by the compiler",
-    "huros-reject-fragment": "Huros, rejected by the compiler",
+    "huros-reject-fragment": "Huros statements, rejected by the compiler",
     "huros-invalid": "Not valid Huros",
     "output": "Output",
     "diagnostic": "Compiler diagnostic",
@@ -25,6 +40,12 @@ LABELS = {
 }
 
 WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+PROGRAM_ENTRY = re.compile(r"^(?:export +)?function +(?:[^\n(]* +)?main\(|^pragma +entry\b", re.MULTILINE)
+
+
+def huros_label(code: str) -> str:
+    """A sample that declares main or an entry function is a program; any other is a module fragment."""
+    return "Huros program" if PROGRAM_ENTRY.search(code) else "Huros module fragment"
 NUMBER = re.compile(r"0x[0-9A-Fa-f_.p+-]+|0o[0-7_]+|0b[01_]+|[0-9][0-9_]*(?:\.[0-9_]+)?(?:[eE][+-]?[0-9]+)?")
 
 
@@ -129,13 +150,14 @@ def highlight_toml(code: str) -> str:
 
 
 def render_block(language: str, code: str) -> str:
+    check_line_lengths(language, code)
     if language.startswith("huros"):
         body = highlight_huros(code)
     elif language in ("toml", "lock"):
         body = highlight_toml(code)
     else:
         body = html.escape(code)
-    label = LABELS.get(language, "")
+    label = huros_label(code) if language == "huros" else LABELS.get(language, "")
     css = "reject" if "reject" in language or language == "huros-invalid" else language
     caption = f'<div class="code-label">{html.escape(label)}</div>' if label else ""
     return f'<div class="code-block code-{css}">{caption}<pre>{body}</pre></div>'

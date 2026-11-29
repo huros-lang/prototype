@@ -145,7 +145,7 @@ The following words were considered and rejected.
 
 ## Reserved type names {#reserved-types}
 
-The names of the scalar types are reserved: `boolean`, `character`, `string`, `integer`, `unsignedinteger`, `float`, `float16`, `bfloat16`, `float32`, `float64`, `float128`, `nothing` and `never`, together with every word of the forms `integer` followed by decimal digits and `unsignedinteger` followed by decimal digits. A width outside the supported range, such as `integer200`, is error `H0012` rather than an identifier. The composite type constructors (`view`, `editview`, `array`, `tuple`, `optional`, `outcome`, `pointer`, `vector`, `dynamic` and `editdynamic`) are prelude names, not reserved words, so that common variable names such as `view` remain available. Types are described in [Chapter 4](#types){.xref}.
+The names of the scalar types are reserved: `boolean`, `character`, `string`, `integer`, `unsignedinteger`, `float16`, `bfloat16`, `float32`, `float64`, `float128`, `nothing` and `never`, together with every word of the forms `integer`, `unsignedinteger`, `int` and `uint` followed by decimal digits. Such a word names a type, directly or as an alias, when its digits have no leading zero and give a width from 2 to 128 for a signed type or from 1 to 128 for an unsigned type; any other such word, such as `integer200`, `int1` or `int08`, is error `H0012` rather than an identifier. The composite type constructors (`view`, `editview`, `array`, `tuple`, `optional`, `outcome`, `pointer`, `vector`, `dynamic` and `editdynamic`) are prelude names, not reserved words, so that common variable names such as `view` remain available. Types are described in [Chapter 4](#types){.xref}.
 
 ## Aliases {#aliases}
 
@@ -156,7 +156,7 @@ Some reserved words are long enough that a short spelling helps when typing. Eac
 **The aliases are unambiguous.** The argument has four steps.
 
 1. The alias set, the keyword set and the set of reserved type names are pairwise disjoint, so no word is both an alias and a canonical word.
-2. The mapping from alias to canonical word is a function: each alias has exactly one canonical word. The families `int` followed by digits and `uint` followed by digits map digit-for-digit to `integer` and `unsignedinteger` followed by the same digits.
+2. The mapping from alias to canonical word is a function: each alias has exactly one canonical word. `float` maps to `float64`, and the families `int` followed by digits and `uint` followed by digits map digit-for-digit to `integer` and `unsignedinteger` followed by the same digits.
 3. Words are formed by the longest run of letters, digits and underscores, so `int`, `int32`, `interface` and `integer` are always four different words; no alias can match a prefix of another word.
 4. Each alias belongs to the same grammatical category as its canonical word (keyword to keyword, type name to type name). Replacing every alias in a token sequence by its canonical word therefore yields a token sequence with the same parse.
 
@@ -173,11 +173,11 @@ constant mode = 0o755
 constant flags = 0b1010_0001
 ```
 
-An integer literal has no type of its own; it takes the integer type its context requires and must lie within that type's range, otherwise it is error `H0309`. Without context it has type `integer`. A minus sign applied to a literal forms a negative literal for this check, so `integer8 low = -128` is accepted.
+An integer literal has no type of its own; it takes the integer type its context requires and must lie within that type's range, otherwise it is error `H0309`. [Section 4.17](#inference){.xref} lists the positions that give a literal its type; without one it has type `integer`. A minus sign applied to a literal forms a negative literal for this check, so `integer8 low = -128` is accepted.
 
 ### Floating-point literals {#float-literals}
 
-A **floating-point literal** has a decimal point with digits on both sides, an exponent, or both: `1.5`, `2.0e-3`, `6e23`. A hexadecimal form with a binary exponent gives exact values: `0x1.8p3` is 12.0. A floating-point literal denotes the value of its context type nearest to the written number, rounding to even on ties. A literal that would round to infinity, or to zero from a non-zero value, is error `H0309`. Without context it has type `float64`.
+A **floating-point literal** has a decimal point with digits on both sides, an exponent, or both: `1.5`, `2.0e-3`, `6e23`. A hexadecimal form with a binary exponent gives exact values: `0x1.8p3` is 12.0. A floating-point literal denotes the value of its context type nearest to the written number, rounding to even on ties. A literal that would round to infinity, or to zero from a non-zero value, is error `H0309`. Without an expected type it has type `float64`.
 
 ### Boolean and absence literals {#other-literals}
 

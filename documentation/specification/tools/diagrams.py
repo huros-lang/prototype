@@ -12,6 +12,7 @@ LINE = "#8ea2b3"
 FIELD = "#dbe6ee"
 FIELD_ALT = "#e8eef3"
 PADDING = "#f3f4f6"
+HOSTED = "#f3ecdf"
 ACCENT = "#2b5a78"
 FONT = "Inter, sans-serif"
 MONO = "JetBrains Mono, monospace"
@@ -163,34 +164,145 @@ def pipeline_diagram(data: dict) -> str:
 # Library layering
 
 
+def module_depths(modules: dict[str, list[str]]) -> dict[str, int]:
+    """The length of the longest dependency path below each module."""
+    depths: dict[str, int] = {}
+
+    def depth(name: str, path: tuple[str, ...]) -> int:
+        if name in path:
+            raise ValueError(f"dependency cycle through {name}")
+        if name not in depths:
+            depths[name] = 1 + max((depth(dependency, path + (name,)) for dependency in modules[name]), default=-1)
+        return depths[name]
+
+    for name in modules:
+        depth(name, ())
+    return depths
+
+
+def transitive_reduction(modules: dict[str, list[str]]) -> list[tuple[str, str]]:
+    """Dependency edges that no longer path implies."""
+
+    def reachable(start: str, skip: tuple[str, str]) -> set[str]:
+        seen: set[str] = set()
+        pending = [dependency for dependency in modules[start] if (start, dependency) != skip]
+        while pending:
+            name = pending.pop()
+            if name not in seen:
+                seen.add(name)
+                pending.extend(modules[name])
+        return seen
+
+    return [
+        (name, dependency)
+        for name, dependencies in modules.items()
+        for dependency in dependencies
+        if dependency not in reachable(name, (name, dependency))
+    ]
+
+
+def arrow(points: list[tuple[float, float]]) -> str:
+    """A path from the dependent module through any routing points to its dependency, with a head at the end."""
+    (x1, y1), (x2, y2) = points[-2], points[-1]
+    length = max(((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5, 1.0)
+    ux, uy = (x2 - x1) / length, (y2 - y1) / length
+    base_x, base_y = x2 - ux * 5.5, y2 - uy * 5.5
+    left = (base_x - uy * 2.4, base_y + ux * 2.4)
+    right = (base_x + uy * 2.4, base_y - ux * 2.4)
+    path = " ".join(f"{x:.1f},{y:.1f}" for x, y in points[:-1] + [(base_x, base_y)])
+    return (
+        f'<polyline points="{path}" fill="none" stroke="{MUTED}" stroke-width="0.7"/>'
+        f'<polygon points="{x2:.1f},{y2:.1f} {left[0]:.1f},{left[1]:.1f} {right[0]:.1f},{right[1]:.1f}" fill="{MUTED}"/>'
+    )
+
+
+def spread(desired: list[float], gap: float, low: float, high: float) -> list[float]:
+    """Positions as close as possible to the desired ones, in order, at least gap apart and within the bounds."""
+    placed: list[float] = []
+    for value in desired:
+        placed.append(max(value, placed[-1] + gap) if placed else max(value, low))
+    overflow = placed[-1] - high
+    if overflow > 0:
+        placed = [value - overflow for value in placed]
+        for index in range(len(placed) - 2, -1, -1):
+            placed[index] = min(placed[index], placed[index + 1] - gap)
+    return placed
+
+
 def layering_diagram(data: dict) -> str:
-    layers = []
-    for module in data["stdlib"]["modules"]:
-        layers.append((module["layer"], module["name"]))
-    order = ["core", "freestanding", "hosted"]
-    titles = {
-        "core": "core: always present, no operating system, no allocation",
-        "freestanding": "freestanding: needs only memory and the processor",
-        "hosted": "hosted: needs an operating system",
-    }
+    modules = {module["name"]: list(module.get("depends", []) or []) for module in data["stdlib"]["modules"]}
+    layers = {module["name"]: module["layer"] for module in data["stdlib"]["modules"]}
+    used = {dependency for dependencies in modules.values() for dependency in dependencies}
+    connected = [name for name in modules if modules[name] or name in used]
+    isolated = [name for name in modules if name not in connected]
+    depths = module_depths(modules)
+    width, box_width, box_height, row_gap, top = 560, 70, 18, 50, 34
+    gap = box_width + 8
+    # Each edge that skips rows passes through one routing point per skipped row.
+    routes: dict[tuple[str, str], list[str]] = {}
+    children: dict[str, list[str]] = {name: [] for name in connected}
+    level: dict[str, int] = {name: depths[name] for name in connected}
+    for name, dependency in transitive_reduction(modules):
+        chain = [name]
+        for depth in range(depths[name] - 1, depths[dependency], -1):
+            point = f"{name}>{dependency}@{depth}"
+            level[point] = depth
+            children[point] = []
+            chain.append(point)
+        chain.append(dependency)
+        for upper, lower in zip(chain, chain[1:]):
+            children[upper].append(lower)
+        routes[(name, dependency)] = chain
+    rows: dict[int, list[str]] = {}
+    for node, depth in level.items():
+        rows.setdefault(depth, []).append(node)
+    position: dict[str, float] = {}
+    for depth in sorted(rows):
+        nodes = rows[depth]
+        if depth == 0:
+            slot = (width - 40) / len(nodes)
+            for index, node in enumerate(nodes):
+                position[node] = 20 + slot * (index + 0.5)
+            continue
+        desired = {node: sum(position[child] for child in children[node]) / len(children[node]) for node in nodes}
+        nodes.sort(key=lambda node: desired[node])
+        placed = spread([desired[node] for node in nodes], gap, 20 + box_width / 2, width - 20 - box_width / 2)
+        for node, x in zip(nodes, placed):
+            position[node] = x
+    deepest = max(rows)
+    level_y = {depth: top + (deepest - depth) * row_gap for depth in rows}
+    fills = {"core": "#ffffff", "freestanding": FIELD, "hosted": HOSTED}
     parts = []
-    y = 20
-    for layer in reversed(order):
-        names = [name for kind, name in layers if kind == layer]
-        rows = (len(names) + 6) // 7
-        height = 30 + rows * 22
-        parts.append(rect(20, y, 520, height, FIELD_ALT if layer != "freestanding" else FIELD, LINE, radius=3))
-        parts.append(text(30, y + 15, titles[layer], 8.4, "start", INK, FONT, 600))
-        for index, name in enumerate(names):
-            column = index % 7
-            row = index // 7
-            x = 30 + column * 72
-            top = y + 24 + row * 22
-            parts.append(rect(x, top, 66, 17, "#ffffff", LINE, radius=2))
-            parts.append(text(x + 33, top + 12, name, 7.6, "middle", INK, MONO))
-        y += height + 12
-    parts.append(text(20, y + 6, "A module may depend only on modules in its own layer or a layer drawn below it.", 7.8, "start", MUTED))
-    return figure("".join(parts), 560, y + 16, "Layers of the standard library and the modules in each.")
+    for (name, dependency), chain in routes.items():
+        points = [(position[name], level_y[level[name]] + box_height)]
+        points += [(position[point], level_y[level[point]] + box_height / 2) for point in chain[1:-1]]
+        points.append((position[dependency], level_y[level[dependency]]))
+        parts.append(arrow(points))
+    for name in connected:
+        x, y = position[name] - box_width / 2, level_y[level[name]]
+        parts.append(rect(x, y, box_width, box_height, fills[layers[name]], LINE, radius=2))
+        parts.append(text(position[name], y + 12.2, name, 7.2, "middle", INK, MONO))
+    y = level_y[0] + box_height + 28
+    parts.append(text(20, y, "Modules that use no other module and that no module uses:", 7.8, "start", MUTED))
+    slot = (width - 40) / max(len(isolated), 1)
+    small = min(box_width, slot - 6)
+    for index, name in enumerate(isolated):
+        x = 20 + slot * index + (slot - small) / 2
+        parts.append(rect(x, y + 8, small, box_height, fills[layers[name]], LINE, radius=2))
+        parts.append(text(x + small / 2, y + 20.2, name, 7.2, "middle", INK, MONO))
+    legend_y = 14
+    for index, (layer, label) in enumerate([("hosted", "hosted layer"), ("freestanding", "freestanding layer"), ("core", "core layer")]):
+        x = 20 + index * 130
+        parts.append(rect(x, legend_y - 8, 12, 9, fills[layer], LINE, radius=1.5))
+        parts.append(text(x + 17, legend_y, label, 7.6, "start", MUTED))
+    height = y + box_height + 18
+    return figure(
+        "".join(parts),
+        width,
+        height,
+        "Dependencies between standard library modules. An arrow points from a module to a module it uses; "
+        "an arrow implied by a longer path is omitted, and the table of standard library modules lists every dependency.",
+    )
 
 
 # Result region

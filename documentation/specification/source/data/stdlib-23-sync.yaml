@@ -14,7 +14,16 @@ types:
     semantics: Proof that a mutex is held; destroying it releases the mutex.
   readwritelock:
     declaration: export structure readwritelock of T
-    semantics: Many readers or one writer around a value of T.
+    semantics: Many readers or one writer around a value of T. It is shareable when T is sendable and shareable, because readers on several threads read the value at the same time.
+  readguard:
+    declaration: export structure readguard of T
+    semantics: Proof that a read-write lock is held for reading; destroying it releases that hold.
+  writeguard:
+    declaration: export structure writeguard of T
+    semantics: Proof that a read-write lock is held for writing; destroying it releases the lock.
+  semaphore:
+    declaration: export structure semaphore
+    semantics: A counter of available permits; acquiring waits while the count is zero.
   condition:
     declaration: export structure condition
     semantics: A condition variable used with a `guard`.
@@ -128,7 +137,7 @@ functions:
     output: |
       false
   - name: wait
-    signature: export function guard of T wait(read condition signal, take guard of T held) where T is sendable
+    signature: export function guard of T wait(read condition signal, take guard of T held) from held where T is sendable
     semantics: Atomically releases the guard's mutex and waits until notified, then locks again and returns a new guard. Wake-ups without notification are possible, so callers wait in a loop. `notifyone` and `notifyall` wake waiting threads.
     related:
       - name: notifyone
@@ -138,7 +147,7 @@ functions:
     errors: none
     complexity: the waiting time
     allocation: none
-    safety: none
+    safety: The new guard has the anchors of `held`, so it cannot outlive the mutex.
     example: |
       constant ready = sync.mutex of boolean (true)
       constant signal = sync.condition()
@@ -175,6 +184,84 @@ functions:
       print("through")
     output: |
       through
+  - name: create
+    signature: export function readwritelock of T create(take T value) from value where T is sendable
+    semantics: A read-write lock protecting `value`.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      constant table = sync.readwritelock of integer (3)
+      print("{table.readlock().reading()}")
+    output: |
+      3
+  - name: readlock
+    signature: export function readguard of T readlock(read readwritelock of T protected) from protected where T is sendable
+    semantics: Waits until no writer holds the lock and returns a guard for reading. Several read guards can exist at once, on any threads. `writelock` waits until no reader or writer holds the lock and returns a guard for writing; taking any guard of a lock for which the same thread holds a write guard waits forever.
+    related:
+      - name: writelock
+        signature: export function writeguard of T writelock(read readwritelock of T protected) from protected where T is sendable
+    errors: none
+    complexity: constant when uncontended
+    allocation: none
+    safety: Each guard holds a read loan of the lock.
+    example: |
+      constant table = sync.readwritelock of integer (8)
+      constant first = table.readlock()
+      constant second = table.readlock()
+      print("{first.reading() + second.reading()}")
+    output: |
+      16
+  - name: reading
+    signature: export function read T reading(read readguard of T held) from held where T is sendable
+    semantics: A read loan of the protected value. `writing` gives an edit loan through an edit loan of a write guard.
+    related:
+      - name: writing
+        signature: export function edit T writing(edit writeguard of T held) from held where T is sendable
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: The loan cannot outlive the guard, so the value is never reached without the lock.
+    example: |
+      constant table = sync.readwritelock of integer (1)
+      variable held = table.writelock()
+      held.writing() += 1
+      print("{held.writing()}")
+    output: |
+      2
+  - name: create
+    signature: export function semaphore create(unsignedinteger permits)
+    semantics: A semaphore with `permits` available permits.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: none
+    example: |
+      constant slots = sync.semaphore(2)
+      slots.acquire()
+      print("{slots.tryacquire()}")
+    output: |
+      true
+  - name: acquire
+    signature: export function acquire(read semaphore gate)
+    semantics: Waits until a permit is available and takes it. `tryacquire` takes a permit only if one is available and reports whether it did; `release` returns a permit and wakes one waiting thread.
+    related:
+      - name: tryacquire
+        signature: export function boolean tryacquire(read semaphore gate)
+      - name: release
+        signature: export function release(read semaphore gate)
+    errors: A `release` that would make the count exceed the maximum of `unsignedinteger` traps with `T0002`.
+    complexity: constant plus waiting
+    allocation: none
+    safety: none
+    example: |
+      constant slots = sync.semaphore(1)
+      slots.acquire()
+      slots.release()
+      print("{slots.tryacquire()}")
+    output: |
+      true
   - name: openchannel
     signature: export function tuple of (sender of (T, A), receiver of (T, A)) openchannel(unsignedinteger capacity, take A allocator) from allocator fails A.failure where T is sendable and unanchored, A is memory.allocator
     semantics: A channel that holds up to `capacity` values, with its two ends.

@@ -85,7 +85,7 @@ def extract_code_blocks(text: str, origin: str, catalog: dict, known: set[str], 
             code = code[:-1]
         if language in VALIDATED_LANGUAGES:
             validate_sample(language, code + "\n", origin, catalog, known)
-        if language == "toml":
+        if language in ("toml", "lock"):
             try:
                 tomllib.loads(code)
             except tomllib.TOMLDecodeError as error:
@@ -220,10 +220,10 @@ TABLE_INDEX_FORMS = {
     "Command": "{} (command)",
     "Option": "{} (option)",
     "Field": "{} (manifest field)",
+    "Documentation field": "{} (documentation field)",
     "Alias": "{} (alias)",
     "Form": "{}",
     "Signature": "{} (builtin)",
-    "Mechanism": "{}",
     "Failure class": "{}",
     "Check": "{} check",
     "Rule": "rule {}",
@@ -238,6 +238,13 @@ TABLE_INDEX_FORMS = {
     "Directory": "{} (directory)",
     "Member": "{}",
     "Status": "{}",
+    "Exit status": "exit status {}",
+}
+
+# Tables whose first column has a generic header are indexed by the section that holds them.
+SECTION_HEADERS = {
+    ("documentation", "Field"): "Documentation field",
+    ("exit-status", "Status"): "Exit status",
 }
 
 
@@ -248,7 +255,7 @@ def index_term_from_cell(header: str, cell) -> str | None:
     if header == "Signature":
         match = re.search(r"([a-z]+)\(", text)
         text = match.group(1) if match else text.split()[0]
-    elif header in ("Target", "Runner label", "Code", "Keyword", "Alias", "Pragma", "Option", "Field", "Command"):
+    elif header in ("Target", "Runner label", "Code", "Keyword", "Alias", "Pragma", "Option", "Field", "Documentation field", "Command"):
         text = text.split(" supplied as ")[0].split()[0] if header in ("Target", "Runner label") else text
     return TABLE_INDEX_FORMS[header].format(text)
 
@@ -260,7 +267,12 @@ def index_tables(soup: BeautifulSoup) -> None:
         if header_row is None:
             continue
         headers = [cell.get_text(" ", strip=True) for cell in header_row.find_all("th")]
-        if not headers or headers[0] not in TABLE_INDEX_FORMS:
+        if not headers:
+            continue
+        section = table.find_previous(["h2", "h3"])
+        section_id = section.get("id", "") if section is not None else ""
+        headers[0] = SECTION_HEADERS.get((section_id, headers[0]), headers[0])
+        if headers[0] not in TABLE_INDEX_FORMS:
             continue
         body = table.find("tbody") or table
         for row in body.find_all("tr", recursive=False):

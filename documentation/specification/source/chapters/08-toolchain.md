@@ -79,7 +79,14 @@ huros compile --report checks --report unchecked
 
 ## huros run {#tool-run}
 
-`huros run` compiles for the host target and runs the executable with the arguments that follow `--`. It accepts the options of `huros compile` except `--target` and `--emit`, and returns the program's exit status.
+`huros run` compiles for the host target and runs the executable with the arguments that follow `--`, and returns the program's exit status. Its options are those of `huros compile` that apply to one host build.
+
+| Option | Argument | Default | Meaning |
+|---|---|---|---|
+| `--output` | a directory | `compiled` in the source root | Where artefacts are written. |
+| `--profile` | a profile name | `debug` | Build profile. |
+| `--report` | `checks`, `unchecked`, `layout` or `timings` | none | Writes the named report to the `reports` directory. May be repeated. |
+| `--cpu` | a processor name | the host's baseline | Processor model to optimize for. |
 
 ```console
 huros run -- --port 8080
@@ -106,32 +113,98 @@ function parsesnumbers()
     testing.expectequal(must strings.parseinteger("42"), 42)
 ```
 
+```console
+huros test
+huros test --filter parsesnumbers --documentation off
+huros test --target thumbv7em-none-eabihf --profile small
+```
+
 ## huros check {#tool-check}
 
-`huros check` runs every phase up to and including the flow checks and stops before code generation. It is what editors and the CI lint step use. `--report kind` writes a report to standard output; several may be requested.
+`huros check` runs every phase up to and including the flow checks and stops before code generation. It is what editors and the CI lint step use.
+
+| Option | Argument | Default | Meaning |
+|---|---|---|---|
+| `--report` | `checks`, `unchecked`, `layout` or `timings` | none | Writes the named report to standard output. May be repeated. |
+| `--target` | a target identifier | `build.targets` from the manifest, else the host | Target whose configuration conditions, widths and layouts are checked. May be repeated. |
 
 | Report | Contents |
 |---|---|
-| `checks` | Every residual run-time check: location, kind (`bounds`, `overflow`, `division`, `shift`, `conversion`, `region`, `stack`) and the fact that would have discharged it. |
+| `checks` | Every residual run-time check: location, kind (`bounds`, `overflow`, `division`, `shift`, `slice`, `region` or `stack`) and the fact that would have discharged it. |
 | `unchecked` | Every unchecked block, unchecked function, foreign declaration and assumption pragma in the package and its dependencies: package, version, file, line, reason or `safety` text, and a SHA-256 hash of each construct. The hash of the whole report for one dependency is the value used by the `audit` field ([Section 8.9](#dependencies){.xref}). |
 | `layout` | The size, alignment and field offsets of every type, for each target compiled. |
 | `timings` | Time spent in each compiler phase. |
 
 ```console
 huros check --report checks
+huros check --target aarch64-unknown-none --report unchecked --report layout
 ```
 
 ```output
-increases.huros line 5 column 12: bounds check; known index < values.length, needed index + 1 < values.length
+increases.huros line 5 column 12: bounds check; needed index + 1 < values.length
 parse.huros line 41 column 20: overflow check on count + width; no bound on width
 2 residual checks in package example
 ```
 
 ## huros format and huros document {#tool-document}
 
-`huros format` rewrites files in the canonical layout: four-space indentation, one space around binary operators, no space inside brackets, one blank line between declarations, and imports sorted. `--check` reports files that would change and exits with status 1 without rewriting them; `--canonical` also replaces aliases with their canonical words.
+`huros format` rewrites files in the canonical layout: four-space indentation, one space around binary operators, no space inside brackets, one blank line between declarations, and imports sorted. Its paths are files or directories, and default to the `source` directory of the package.
 
-`huros document` writes static web pages describing every exported declaration of the package: its signature, its documentation fields, its examples with their outputs, and links between declarations. `--output directory` sets the destination, which defaults to `compiled/documentation`.
+| Option | Argument | Default | Meaning |
+|---|---|---|---|
+| `--check` | none | off | Report the files that would change and exit with status 1, without rewriting them. |
+| `--canonical` | none | off | Also replace aliases with their canonical words ([Section 2.8](#aliases){.xref}). |
+
+```console
+huros format
+huros format source/net --check
+huros format --canonical
+```
+
+`huros document` writes static web pages describing every exported declaration of the package: its signature, its documentation fields, its examples with their outputs, and links between declarations.
+
+| Option | Argument | Default | Meaning |
+|---|---|---|---|
+| `--output` | a directory | `documentation` in the `compiled` folder of the source root | Where the pages are written. |
+
+```console
+huros document
+huros document --output site/reference
+```
+
+## Other commands {#tool-other}
+
+`huros new` creates a package directory named after its argument, with a manifest whose name field is that name.
+
+| Option | Argument | Default | Meaning |
+|---|---|---|---|
+| `--library` | none | off | Create a library with `source/library.huros` instead of an executable with `source/main.huros`. |
+
+```console
+huros new greeter
+huros new textformat --library
+```
+
+`huros fetch` resolves and downloads the dependencies and writes the lockfile ([Section 8.11](#lockfile){.xref}).
+
+| Option | Argument | Default | Meaning |
+|---|---|---|---|
+| `--vendor` | none | off | Also copy every dependency into `vendor/NAME-VERSION/` in the source root. |
+| `--update` | a dependency name, optional | none | Without a name, resolve every branch dependency again and report newer releases; with a name, raise that dependency's request to its newest release. |
+
+```console
+huros fetch
+huros fetch --vendor
+huros fetch --update textformat
+```
+
+`huros clean`, `huros targets` and `huros languageserver` have no options of their own beyond those of [Section 8.1](#commands){.xref}. `huros targets` prints one line per supported target with its identifier, whether it is hosted or freestanding, and whether its support package is installed. `huros languageserver` is started by editor integrations rather than by hand.
+
+```console
+huros clean
+huros targets
+huros languageserver
+```
 
 ## Exit status {#exit-status}
 
@@ -164,9 +237,20 @@ private = ["greeter.internal"]      # modules other packages may not import
 textformat = { git = "https://example.org/huros/textformat.git", version = "2.1" }
 logging = { git = "https://example.org/huros/logging.git", tag = "v0.4.2" }
 devicetree = { git = "ssh://git@example.org/firmware/devicetree.git", branch = "main" }
-vectors = { git = "https://example.org/huros/vectors.git", commit = "4f1c2a9e0d3b7c6a5f8e1d2c3b4a59687f6e5d4c" }
 shared = { path = "../shared" }
-codecs = { git = "https://example.org/huros/tools.git", version = "1.0", directory = "codecs", unchecked = "deny" }
+
+# A dependency can also be written as its own table.
+[dependencies.vectors]
+git = "https://example.org/huros/vectors.git"
+commit = "4f1c2a9e0d3b7c6a5f8e1d2c3b4a59687f6e5d4c"
+# hash of the reviewed unchecked report of this dependency
+audit = "sha256:3c9a0f5e1b7d2c8a4e6f0b9d1c3a5e7f9b2d4c6e8a0f1b3d5c7e9a2b4d6f8e0c"
+
+[dependencies.codecs]
+git = "https://example.org/huros/tools.git"
+version = "1.0"
+directory = "codecs"                # the package is in this subdirectory
+unchecked = "deny"                  # fail if the package contains unchecked code
 
 # Build settings. Every field has a default.
 [build]
@@ -211,7 +295,7 @@ An unknown field is error `H1002`, so a misspelt setting is never ignored. A man
 
 ## Targets and their names {#target-names}
 
-A **target identifier** names the processor architecture, the vendor, the system and the environment of a compilation target, joined by hyphens: `architecture-vendor-system-environment`. The vendor is omitted for Android (`aarch64-linux-android`) and for some freestanding targets (`thumbv7em-none-eabihf`), and the environment is omitted when the system has only one (`aarch64-apple-darwin`). Identifiers are matched exactly; `huros targets` lists all accepted identifiers.
+A **target identifier** names the processor architecture, the vendor, the system and the environment of a compilation target, joined by hyphens: `architecture-vendor-system-environment`. The vendor is omitted for Android (`aarch64-linux-android`), for the WASI targets, whose system is the WASI version (`wasm32-wasip1`, with the environment `threads` in `wasm32-wasip1-threads`), for `wasm32v1-none`, and for the freestanding Arm targets (`thumbv7em-none-eabihf`). The environment is omitted when the system has only one (`aarch64-apple-darwin`). Identifiers are matched exactly; `huros targets` lists all accepted identifiers.
 
 | Component | Values used by the supported targets |
 |---|---|
@@ -247,7 +331,7 @@ A dependency is a **[package]{.ix}** in a git repository on any host, or in a lo
 
 `huros fetch`, and any command that has to resolve dependencies, writes `huros.lock` in the source root. It is TOML and is meant to be committed with the sources.
 
-```toml
+```lock
 # Written by huros fetch. Edit the manifest instead of this file.
 version = 1
 
@@ -289,7 +373,7 @@ When the lockfile exists and agrees with the manifests, commands use it as is. W
 | `H0207` | Module not available on the compilation target. |
 | `H0301` | Type mismatch. |
 | `H0302` | Conversion with `T(x)` that is not exact; use `convert`, `truncate`, `saturate` or `nearest`. |
-| `H0303`, `H0304` | Result type required for a recursive function; type required on an exported declaration. |
+| `H0303`, `H0304` | Result type required for a recursive function; an exported function, interface member or foreign function returns a value without a stated result type, or an exported constant has no type. |
 | `H0305` | `match` does not cover every value. |
 | `H0306`, `H0307` | Failure not handled; value not used. |
 | `H0308` | Interface not satisfied, or satisfied ambiguously. |
@@ -297,18 +381,21 @@ When the lockfile exists and agrees with the manifests, commands use it as is. W
 | `H0310` | Type cannot be inferred. |
 | `H0311` | Format specification does not apply to the type. |
 | `H0312` | Integer vector arithmetic outside `wrapping` or `saturating`. |
+| `H0313` | Feature name that the compilation target does not define. |
+| `H0314` | Module-level constant whose type has interior mutability. |
+| `H0315` | Compile-time argument outside the range the function allows. |
 | `H0316`, `H0317`, `H0318` | Not evaluable at compile time; compile-time limit exceeded; trap during compile-time evaluation. |
 | `H0401` | Use of a moved value. |
 | `H0402`, `H0403` | Access conflicting with a live read loan; access conflicting with a live edit loan. |
 | `H0404` | Overlapping arguments in one call where one is edited. |
 | `H0405`, `H0406` | Place destroyed or moved while a loan of it is live. |
 | `H0407`, `H0415` | Returned value depends on a local; returned value not covered by the `from` clause. |
-| `H0408` | Value in a result region would outlive its block, or the region is disabled. |
+| `H0408` | Value in a result region would outlive its owner: it reaches a place rooted in a parameter, a captured variable or a local outside the loop body that created it; or the region is disabled. |
 | `H0409` | Assignment or edit of an immutable place. |
 | `H0410`, `H0411` | Value moved in an earlier loop iteration; move out of an element. |
 | `H0412` | Loan of a field of a packed or bits structure. |
 | `H0413`, `H0414` | Missing `move` or `edit` marker. |
-| `H0416` | Value that depends on a local stored into a place rooted in a parameter. |
+| `H0416` | Value that depends on a loan of a local, or on the loan of a parameter, stored into a place rooted in a parameter or a captured variable. |
 | `H0501`, `H0502` | Read before assignment; constant assigned more than once. |
 | `H0601`, `H0602`, `H0603` | Type not sendable; not shareable; value crossing to a new thread depends on local storage. |
 | `H0701` | Residual check forbidden by `pragma checks`. |

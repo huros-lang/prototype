@@ -129,7 +129,7 @@ functions:
     allocation: the result region
     safety: none
     example: |
-      print("{encoding.toutf16("é😀").length}")
+      print("{encoding.toutf16("é\u{1F600}").length}")
     output: |
       3
   - name: fromutf16
