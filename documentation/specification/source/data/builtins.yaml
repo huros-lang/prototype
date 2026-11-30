@@ -1,12 +1,12 @@
 functions:
   - signature: function print(T value) where T is printable
-    semantics: Writes the text of `value` and a line feed to standard output through a buffer that is flushed at each line feed when standard output is a terminal, and when full or at exit otherwise. Write errors are ignored; programs that must detect them use `io.standardoutput()`. Freestanding targets have no standard streams, so a call there is error `H0207`.
+    semantics: Writes the text of `value` and a line feed to standard output through a buffer that is flushed at each line feed when standard output is a terminal, and when full or at exit otherwise. Calls from different threads take a lock on the buffer, and each call adds its whole text and line feed while holding it, so lines from different threads never interleave. When `main` returns, the buffer is flushed under the same lock before the process ends, and text that a still running thread prints after that is lost; a trap flushes it as [Section 6.13](#traps){.xref} describes. Write errors are ignored; programs that must detect them use `io.standardoutput()`. Freestanding targets have no standard streams, so a call there is error `H0207`.
     allocation: none; the buffer is static
     failure: none
     complexity: linear in the text length
     compiletime: "no"
   - signature: function printerror(T value) where T is printable
-    semantics: As `print`, to standard error, without buffering; error `H0207` on freestanding targets.
+    semantics: As `print`, to standard error, without buffering; each call writes its whole text and line feed under its own lock, so lines from different threads never interleave. Error `H0207` on freestanding targets.
     allocation: none
     failure: none
     complexity: linear in the text length

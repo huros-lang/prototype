@@ -105,7 +105,7 @@ functions:
     example: |
       if constant card = gpu.opendevice(0)
           constant buffer = must card.allocatebuffer of float32 (1024)
-          ignore(buffer)
+          ignore(move buffer)
   - name: upload
     signature: export function upload(edit devicebuffer of T buffer, view of T values) fails error where T is plain
     semantics: Copies host values to the device buffer, which must have the same length. `download` copies in the other direction into an editview.

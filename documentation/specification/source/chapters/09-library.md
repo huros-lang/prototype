@@ -44,7 +44,7 @@ The **prelude** declares the composite type constructors (`view`, `editview`, `a
 |---|---|---|---|
 | `address` | property `unsignedinteger address` | the address as an integer | none; checked |
 | `load` | `unchecked function T load(pointer of T place) where T is copyable` | a copy of the value at the address | the address is aligned for T and holds a valid, initialized T that no live loan forbids reading |
-| `store` | `unchecked function store(pointer of T place, take T value) where T is type` | writes `value` at the address without destroying what was there | the address is aligned for T, writable, and not reached by a live loan |
+| `store` | `unchecked function store(pointer of T place, take T value) where T is type` | writes `value` at the address without destroying what was there | the address is aligned for T, writable, and not reached by a live loan; a write into a local follows the rule of [Section 5.11](#unchecked){.xref} |
 | `volatileload`, `volatilestore` | as `load` and `store` | the same as a volatile access of exactly the width of T, never merged, split or removed | as `load` and `store`; the address may be a device address |
 | `offset` | `unchecked function pointer of T offset(pointer of T place, integer count) where T is type` | the address `count` elements of T further, which may be negative | the result lies within the same allocation, or one element past its end |
 | `fromaddress` | `unchecked function pointer of T fromaddress(unsignedinteger value) where T is type`, called as `pointer of T.fromaddress(value)` | the pointer with that address | `value` is not zero, and is aligned for T when the pointer is used |

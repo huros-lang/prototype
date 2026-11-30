@@ -66,13 +66,13 @@ terms:
   - term: outcome
     definition: The value of a call to a failable function that was not handled at the call, with variants `success` and `failure`.
   - term: owner
-    definition: 'For a value in a result region, the block or statement whose end releases its storage: the outermost block that declares a local place the value is stored in, or else the statement that created it.'
+    definition: 'For a value in a result region, the block or statement whose end releases its storage: the outermost block that declares a local place the value is stored in; for a value returned from a function or reported with fail, the calling statement in the caller, to which the same rules then apply; or else the statement that created it.'
   - term: package
     definition: A directory with a manifest, its modules, and its dependencies.
   - term: place
     definition: A location that holds a value, such as a variable, field, element or the referent of a loan.
   - term: plain
-    definition: Derived property of a type whose every bit pattern is a valid value and which has no padding bytes, such as the integer types of 8 to 128 bits and the floating-point types; reinterpreting one plain type as another is checked code.
+    definition: Derived property of a type whose every bit pattern is a valid value and which has no padding bytes, such as the integer types of widths 8, 16, 32, 64 and 128, `integer`, `unsignedinteger` and the floating-point types; reinterpreting one plain type as another is checked code when every field of both is visible.
   - term: pragma
     definition: A compiler directive from a fixed list, written `pragma` name arguments.
   - term: prelude
@@ -90,7 +90,7 @@ terms:
   - term: shareable
     definition: A type whose read loans may be used by several threads at the same time.
   - term: source root
-    definition: The directory that contains a package's manifest, or a single source file being compiled.
+    definition: The directory that contains a package's manifest or, when a single source file is compiled, the directory that contains that file.
   - term: specialisation
     definition: The copy of a generic declaration compiled for one combination of type and value arguments.
   - term: target identifier

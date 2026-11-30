@@ -90,7 +90,7 @@ functions:
     example: |
       constant listener = must network.listen(must network.parseaddress("127.0.0.1:0"))
       constant client = must network.connect(listener.localaddress())
-      ignore(client)
+      ignore(move client)
   - name: readinto
     signature: export function unsignedinteger readinto(edit tcpstream connection, editview of unsignedinteger8 buffer) fails io.error
     semantics: Reads available bytes; zero when the peer has closed its side.
@@ -166,7 +166,7 @@ functions:
     imports: [io]
     example: |
       constant socket = must network.bindudp(must network.parseaddress("127.0.0.1:0"))
-      ignore(socket)
+      ignore(move socket)
   - name: sendto
     signature: export function unsignedinteger sendto(edit udpsocket socket, view of unsignedinteger8 bytes, socketaddress remote) fails io.error
     semantics: Sends one datagram. `receivefrom` receives one datagram into a buffer and returns its length and sender.

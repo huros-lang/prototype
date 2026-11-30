@@ -1301,7 +1301,7 @@ class Parser:
 
 
 MODULE_PRAGMAS = frozenset({"module"})
-PRAGMA_ARGUMENT_WORDS = frozenset({"none", "true", "false", "type"})
+PRAGMA_ARGUMENT_WORDS = frozenset({"none", "true", "false", "type", "must"})
 FORMAT_WORDS_PLAIN = frozenset(
     "decimal hex upperhex octal binary scientific left right center zeropad sign debug quoted".split()
 )

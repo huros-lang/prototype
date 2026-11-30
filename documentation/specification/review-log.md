@@ -196,3 +196,48 @@ The first attempt of this cycle stopped partway because of a usage limit; the sa
 | 19 | Non-blocking | 9.9, 9.4, 9.11, 4.17 | `float128` math support, the `atomicvalue` widths and an undefined interface in an example. | `float128` math runs in software with the same accuracy; widths 8, 16, 32 and 64; the interface in the example is marked hypothetical. |
 
 The strict rebuild passed with every check of the previous cycles, and the 44 validator tests passed. The PDF was then submitted to a new reviewer for the sixth and last cycle.
+
+## Cycle 6, the last cycle
+
+The first attempt of this cycle stopped partway because of a usage limit; the same reviewer was resumed with the same two files after the limit reset. The environment again did not let the reviewer write its report into the review folder, so it returned the report as its answer.
+
+**Verdict:** no sign-off, with 5 blocking and 11 non-blocking findings. The reviewer found no em dash or en dash, no other language named, no tagline, marketing, superlative or roadmap wording, no flatlowercase violation among 415 library names, no library entry missing a required row, no diagnostic code missing from the catalogue, correct target totals and index pages, and confirmed by web search the LLVM, WASI, runner and GPU claims it checked.
+
+This was the sixth cycle, so no further review was run. The author made the changes in the last column after this review. **No independent reviewer has examined them**, and the author does not approve its own work, so every finding of this cycle remains open until a reviewer confirms its resolution.
+
+| # | Severity | Location | Finding | Change made after the review, not independently reviewed |
+|---|---|---|---|---|
+| 1 | Blocking | 5.8, 5.10.1, 5.11, 9.2 | A write through a pointer from `addressof` could change a local that the flow facts still described, removing a bounds check that was needed. | A local whose address is taken with `addressof` in its function or a nested closure is never a term of a flow fact, nor is its length. Unchecked writes into a local must use a pointer derived from `addressof` in the local's own function, or from an edit loan of it while the loan is live. The invariant gained I6, "every flow fact holds", with its preservation argument. |
+| 2 | Blocking | 5.2, 6.13, 8.13 | Functions reachable from the trap handler were compiled without the stack comparison but also called from ordinary code, and interrupt frames pushed below the limit were not counted, so the handler could run past the end of the stack. | On freestanding targets the trap path disables interrupts and switches to a separate trap stack (`build.trapstack`, 1 KiB by default) with its own limit, so no function is compiled without the comparison. H0811 checks the handler against the trap stack. The reserve below the ordinary limit holds only what is pushed before the switch: an exception frame and saved registers per nesting level, plus the trap path's entry, sized by each support package. |
+| 3 | Blocking | 9.20, 9.23, 9.25 | Four samples passed a named resource to `ignore` without `move`. | Written `ignore(move ...)`. |
+| 4 | Blocking | 3.7, A.2 | `pragma checks forbid must` could not be parsed, because `must` is a keyword. | `must` was added to `pragma-argument` in A.2, to the validator, with a regression test, and to the text of 3.7. |
+| 5 | Blocking | 6.12, 2.9.4 | Operand references `{0}` in assembly templates were interpolation under the lexical grammar. | Templates are strings without interpolation (H0101), and operand references are written with escaped braces, `\{0\}`. |
+| 6 | Non-blocking | 11.3, 11.6, B.3 | The deprecation of `ubuntu-22.04` and `ubuntu-22.04-arm` was not recorded. | Recorded in the runner table and in Appendix B, after a web check of the runner image release notes; the Linux statuses now rest on the 24.04 and 26.04 labels. |
+| 7 | Non-blocking | 3.4.2, 5.4 | A method call could move a named receiver into a `take` parameter without a marker. | That form is error H0413; such calls are written `f(move x, ...)`. No sample used the form. |
+| 8 | Non-blocking | 3.3.2 | Binding conditions with tuple targets had no stated meaning. | Each name binds one element, in the same mode as a single name. |
+| 9 | Non-blocking | 6.12, 9.17 | The library's two-entry vector example installed its handler as the hard fault entry, and how the program's array combines with the start-up table was unstated. | The compiler completes the program's array with default entries up to the board's table length that the support package records; a longer array is the new error H0813. The library example uses the same 14-entry table as 6.12. |
+| 10 | Non-blocking | 9.2 | The thread behaviour of `print` was unspecified. | Calls take a lock and write whole lines, so lines never interleave; the buffer is flushed when `main` returns, and a trap flushes it as 6.13 states. |
+| 11 | Non-blocking | 6.5 | A returned erased closure could own a value with a cleanup function that region release never destroyed. | Returning such a closure as an erased value is error H0418. |
+| 12 | Non-blocking | 5.7, 6.12 | Region and stack state for threads not created by the program, and for other cores of a freestanding program, were undefined. | Such a thread creates its region on its first allocation, through the slow path of the limit comparison. On freestanding targets the region, stack limit and trap stack are per-core state reached through the thread pointer register. Unchecked code that starts a core must give it its own stack and state block. Processors without such a register run Huros code on one core. |
+| 13 | Non-blocking | 5.12 | Four worked examples lacked the promised accepted version. | Added, with outputs; the build validated them. |
+| 14 | Non-blocking | 5.1 | Statement 1 did not allow the access through overlay fields and plain reinterpretation that the rules allow. | Statement 1 allows any plain type of the accessed size in those two cases. |
+| 15 | Non-blocking | Glossary | Three entries disagreed with the body. | "source root", "plain" and "owner" were aligned with 8.1, 5.11 and 5.7. |
+| 16 | Non-blocking | 6.12, 4.2, B | Two external claims were missing from Appendix B. | Both were added: the BPF stack limit, after a web check of the kernel documentation (marked verified, with the compiler keeping 512 bytes because newer kernels allow more only in some configurations), and native `float128` hardware (verified for POWER9, assumed for z/Architecture). |
+
+The strict rebuild passed with every check of the previous cycles: 307 pages, 124 code blocks validated, and 45 validator tests passed.
+
+## Final status
+
+The loop reached its limit of six cycles without a sign-off. The blocking counts per cycle were 19, 9, 13, 9, 10 and 5. The resolutions recorded for cycles 1 to 5 were each examined by the next cycle's reviewer. The resolutions for cycle 6 were not.
+
+What remains open:
+
+- All 16 findings of cycle 6, until an independent reviewer confirms the changes above. These changes add rules that no reviewer has yet tried to break:
+  - the exposure of locals whose address is taken, and the rule for unchecked writes into locals (finding 1);
+  - the trap stack and the sizing of its reserve (finding 2);
+  - the completion of vector arrays and H0813 (finding 9);
+  - the ban on returning erased closures that own values with cleanup functions (finding 11);
+  - per-core runtime state on freestanding targets (finding 12).
+- The safety argument of Section 5.8 is a proof outline, not a mechanised proof, as the specification itself states in Appendix B. Every cycle until the last found at least one new way to break the guarantee. Further holes are likely in the interactions between unchecked code, flow facts, interrupts and concurrency.
+
+The specification is delivered without an independent sign-off.

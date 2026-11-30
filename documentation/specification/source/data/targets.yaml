@@ -14,7 +14,7 @@ runners:
   - label: ubuntu-22.04
     image: Ubuntu 22.04
     architecture: x86-64
-    note: Listed.
+    note: "Listed, but deprecated since 17 September 2026: GitHub runs brownouts during which jobs on this label fail, and the image is unsupported from 17 April 2027. No target status depends on it."
   - label: ubuntu-26.04-arm
     image: Ubuntu 26.04
     architecture: arm64
@@ -26,7 +26,7 @@ runners:
   - label: ubuntu-22.04-arm
     image: Ubuntu 22.04
     architecture: arm64
-    note: Listed.
+    note: "Listed, but deprecated since 17 September 2026: GitHub runs brownouts during which jobs on this label fail, and the image is unsupported from 17 April 2027. No target status depends on it."
   - label: windows-latest
     image: Windows Server 2025
     architecture: x86-64
@@ -632,11 +632,11 @@ groups:
   - key: linux-x86
     title: Linux on x86 and x86-64
     intro: |
-      These targets build and run natively on `ubuntu-24.04`, `ubuntu-22.04` and `ubuntu-26.04`; the 32-bit targets run through the 32-bit compatibility support of the x86-64 kernel.
+      These targets build and run natively on `ubuntu-24.04` and `ubuntu-26.04`, and on the deprecated `ubuntu-22.04` until GitHub removes it; the 32-bit targets run through the 32-bit compatibility support of the x86-64 kernel.
     entries:
       - id: x86_64-unknown-linux-gnu
         status: native
-        how: Native on all three Ubuntu labels.
+        how: Native on `ubuntu-24.04` and `ubuntu-26.04`.
         basis: Verified.
       - id: x86_64-unknown-linux-musl
         status: native
@@ -661,11 +661,11 @@ groups:
   - key: linux-arm64
     title: Linux on Arm64
     intro: |
-      These targets build and run natively on `ubuntu-24.04-arm`, `ubuntu-22.04-arm` and `ubuntu-26.04-arm`.
+      These targets build and run natively on `ubuntu-24.04-arm` and `ubuntu-26.04-arm`, and on the deprecated `ubuntu-22.04-arm` until GitHub removes it.
     entries:
       - id: aarch64-unknown-linux-gnu
         status: native
-        how: Native on all three Arm64 labels.
+        how: Native on `ubuntu-24.04-arm` and `ubuntu-26.04-arm`.
         basis: Verified.
       - id: aarch64-unknown-linux-musl
         status: native

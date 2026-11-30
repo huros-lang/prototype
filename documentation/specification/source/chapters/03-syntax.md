@@ -208,7 +208,7 @@ An expression used as a statement must be a call, possibly under `try`, `must` o
 
 ### Conditionals {#conditionals}
 
-`if`, `elseif` and `else` select one block. A condition is a `boolean` expression or a **binding condition**: `constant` or `variable`, a name, `=` and an expression of optional or outcome type. The block runs when the value is present (or successful), with the name bound to the contained value. As in `match` ([Section 6.4](#pattern-semantics){.xref}), when the expression is a place, `constant` binds a read loan of the contained value and `variable` an edit loan, which needs mutable access to the place; when it is a temporary, the name receives the contained value by ownership. A binding condition therefore never moves out of a place.
+`if`, `elseif` and `else` select one block. A condition is a `boolean` expression or a **binding condition**: `constant` or `variable`, a name, `=` and an expression of optional or outcome type. The block runs when the value is present (or successful), with the name bound to the contained value. As in `match` ([Section 6.4](#pattern-semantics){.xref}), when the expression is a place, `constant` binds a read loan of the contained value and `variable` an edit loan, which needs mutable access to the place; when it is a temporary, the name receives the contained value by ownership. The target may also be a parenthesized list of names when the contained value is a tuple, as in `while constant (name, count) = stock.next(edit position)`; each name then binds one element in the same way. A binding condition therefore never moves out of a place.
 
 ```huros
 from collections import map
@@ -314,7 +314,7 @@ Literals, names, parenthesized expressions, tuple literals such as `(count, name
 
 A call lists positional arguments, then named arguments of the form `name = value`. Arguments are evaluated from left to right. Loans for `read` and `edit` arguments are created after all argument values have been computed, immediately before control enters the callee, so `items.append(items.length)` is accepted ([Section 5.5](#loans){.xref}).
 
-A function named `length` whose only parameter is a read loan of a collection is called as a property, `c.length`, without parentheses, the same way as the length of arrays, views and strings; it is the only function called this way. A call of the form `x.f(arguments)` calls `f(x, arguments)`. The name `f` is looked up first among the functions of the module that declares the type of `x`, then among the names in scope. The receiver `x` is passed in the mode of the first parameter of `f` without a marker. This, a temporary passed to an `edit` parameter ([Section 3.4.3](#access-markers){.xref}), and the place operands of `assembly` ([Section 6.12](#hardware){.xref}) are the only places where a mode is not written. (G3)
+A function named `length` whose only parameter is a read loan of a collection is called as a property, `c.length`, without parentheses, the same way as the length of arrays, views and strings; it is the only function called this way. A call of the form `x.f(arguments)` calls `f(x, arguments)`. The name `f` is looked up first among the functions of the module that declares the type of `x`, then among the names in scope. The receiver `x` is passed in the mode of the first parameter of `f` without a marker. When that parameter is in `take` mode and `x` is a named place, the call would move `x` without a visible marker, so the method form is error `H0413` and the call is written `f(move x, arguments)`; a temporary receiver is moved as any temporary is. This, a temporary passed to an `edit` parameter ([Section 3.4.3](#access-markers){.xref}), and the place operands of `assembly` ([Section 6.12](#hardware){.xref}) are the only places where a mode is not written. (G3)
 
 A **[type call]{.ix}** constructs a value: `Point(x = 1.0, y = 2.0)` builds a structure, and a type whose module declares an exported function named `create` returning that type is constructed by that function, as in `list of integer (memory.heap)`. Trailing type arguments that are omitted are inferred from the arguments.
 
@@ -394,7 +394,7 @@ A **[pragma]{.ix}** line has the form `pragma` name arguments. The set of pragma
 - **Declaration scope.** A pragma line immediately before a declaration, possibly among other pragma and documentation lines, applies to that declaration.
 - **Block scope.** A pragma line at the start of a block, not followed by a nested function, applies to the rest of the block.
 
-A pragma in a position its scope does not allow, an unknown pragma name, or an invalid argument is error `H0101`.
+A pragma argument is a name, a type name, a literal or one of the reserved words `none`, `true`, `false`, `type` and `must` ([Appendix A](#grammar){.xref}). A pragma in a position its scope does not allow, an unknown pragma name, or an invalid argument is error `H0101`.
 
 | Pragma | Scope | Arguments | Effect |
 |---|---|---|---|

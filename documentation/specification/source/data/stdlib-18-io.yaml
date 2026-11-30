@@ -177,7 +177,7 @@ functions:
     safety: none
     example: |
       constant events = must io.poller()
-      ignore(events)
+      ignore(move events)
   - name: watch
     signature: export function watch(edit poller events, integer handle, unsignedinteger64 token, interest wanted) fails error
     semantics: Adds an operating system handle, such as one from `network.handle`, to the set.

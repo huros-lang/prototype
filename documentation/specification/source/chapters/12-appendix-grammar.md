@@ -67,7 +67,7 @@ pragma-line       = "pragma" identifier
                     ( configuration-condition | { pragma-argument } ) NEWLINE ;
                     (* the condition form is used by "when" only *)
 pragma-argument   = identifier | reserved-type-name | integer-literal | float-literal
-                  | plain-string | "none" | "true" | "false" | "type" ;
+                  | plain-string | "none" | "true" | "false" | "type" | "must" ;
 import-line       = "import" module-path [ "as" identifier ] NEWLINE
                   | [ "export" ] "from" module-path "import" import-item
                     { "," import-item } NEWLINE ;

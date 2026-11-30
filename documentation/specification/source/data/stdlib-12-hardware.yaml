@@ -162,7 +162,7 @@ functions:
       ignore(finish >= start)
   - name: create
     signature: export function handler create(take F routine) where F is take function ()
-    semantics: "The vector table entry for `routine`, written `hardware.handler(name)`. The argument must name a module-level function with the `interrupt` calling convention (`H0810`), and this call is the only way to use such a function as a value. `defaulthandler` gives the entry for interrupts the program does not handle, which calls the trap handler with `T0009` and the message `unexpected interrupt`."
+    semantics: "The vector table entry for `routine`, written `hardware.handler(name)`. The argument must name a module-level function with the `interrupt` calling convention (`H0810`), and this call is the only way to use such a function as a value. `defaulthandler` gives the entry for interrupts the program does not handle, which calls the trap handler with `T0009` and the message `unexpected interrupt`. The example installs `systemtick` as entry 15 of a Cortex-M table, the system timer, after the stack pointer and reset entries of the start-up code ([Section 6.12](#hardware){.xref})."
     related:
       - name: defaulthandler
         signature: export function handler defaulthandler()
@@ -179,7 +179,11 @@ functions:
           ignore(ticks.add(1, atomics.ordering.relaxed))
 
       pragma section "vectors"
-      constant array of (hardware.handler, 2) vectors = [
+      constant array of (hardware.handler, 14) vectors = [
+          hardware.defaulthandler(), hardware.defaulthandler(), hardware.defaulthandler(),
+          hardware.defaulthandler(), hardware.defaulthandler(), hardware.defaulthandler(),
+          hardware.defaulthandler(), hardware.defaulthandler(), hardware.defaulthandler(),
+          hardware.defaulthandler(), hardware.defaulthandler(), hardware.defaulthandler(),
           hardware.defaulthandler(), hardware.handler(systemtick)
       ]
 

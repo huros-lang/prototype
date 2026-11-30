@@ -126,6 +126,14 @@ class AcceptedPrograms(unittest.TestCase):
             "    return total\n"
         )
 
+    def test_checks_pragma_accepts_must_kind(self):
+        # Regression: `must` is a keyword, and the check kind of the same name must still parse.
+        parse_source(
+            "pragma checks forbid bounds must\n"
+            "function integer first(view of integer numbers)\n"
+            "    return numbers[0]\n"
+        )
+
     def test_conditional_compilation(self):
         parse_source(
             "pragma when target.os == linux and target.pointerbits == 64\n"

@@ -6,7 +6,7 @@ This chapter defines what Huros guarantees, the mechanism that delivers the guar
 
 Let P be a program accepted by a conforming compiler. Under the assumptions of [Section 5.2](#safety-boundary){.xref}, every execution of P on a conforming target satisfies the following statements.
 
-1. **Spatial safety.** Every memory access reads or writes storage within the bounds of a live object, using a type the object was stored with.
+1. **Spatial safety.** Every memory access reads or writes storage within the bounds of a live object, using a type the object was stored with or, for an overlay field or a reinterpretation between plain types, any plain type of the accessed size, every bit pattern of which is a valid value ([Section 5.11](#unchecked){.xref}).
 2. **Temporal safety.** No access goes through a loan, view, `string`, closure or `dynamic` value after the storage it refers to has been destroyed, moved from, released, or reused.
 3. **Initialization.** No read observes storage that has not been initialized.
 4. **Validity.** Every value of type `boolean`, `character`, an enumeration, a loan, a view, an editview or `string` has a valid representation, and every `string` holds valid UTF-8.
@@ -158,7 +158,7 @@ A region value may not reach a place that has among its roots a parameter, a cap
 
 <!-- generate: region-diagram -->
 
-**Sizes.** On hosted targets the main thread's region reserves 8 MiB of address space by default, committed as it is used; the manifest field `build.resultregion` changes it ([Section 8.7](#manifest){.xref}). WebAssembly cannot reserve address space without committing it, so on WebAssembly targets the region is a block of linear memory of that size, obtained at start-up. Threads created by the `threads` module have regions of 1 MiB by default, which the manifest field `build.threadregion` changes. On freestanding targets the default size is zero, which disables the region: an operation that would allocate in it is error `H0408` until the manifest gives a size, and the storage is then a static array.
+**Sizes.** On hosted targets the main thread's region reserves 8 MiB of address space by default, committed as it is used; the manifest field `build.resultregion` changes it ([Section 8.7](#manifest){.xref}). WebAssembly cannot reserve address space without committing it, so on WebAssembly targets the region is a block of linear memory of that size, obtained at start-up. Threads created by the `threads` module have regions of 1 MiB by default, which the manifest field `build.threadregion` changes. A thread that the program did not create, such as a system thread that calls a Huros function through a foreign callback, starts without a region and with a limit of zero. When an allocation fails the limit comparison, it creates a region of `build.threadregion` bytes if the thread has none and tries again, and traps with `T0005` only otherwise, so the fast path is unchanged; the region is released when the thread ends. Such a thread needs no stack limit on hosted targets, whose stacks end in guard pages, and on WebAssembly every thread enters through the runtime's thread start, which sets its limit. On freestanding targets the default size is zero, which disables the region: an operation that would allocate in it is error `H0408` until the manifest gives a size, and the storage is then a static array.
 
 **Interrupts and signals.** An interrupt or signal handler that uses the region runs to completion before the interrupted code resumes and releases everything it allocated. If it interrupts an allocation between reading and writing the top, it allocates at the same address and has released that storage before the interrupted allocation completes. The region therefore needs no masking of interrupts.
 
@@ -199,8 +199,9 @@ Liveness is computed backward over the graph and the other components forward, t
 - **I3.** Every address held in a live value refers to storage that is allocated: static storage, storage owned by a place whose loan is in the value's anchor set, or region storage below the region's current top.
 - **I4.** Every value held in a full place is valid for its type.
 - **I5.** For any two threads, the loans each holds on places reachable from the other are read loans of shareable types, or the places are disjoint.
+- **I6.** Every flow fact that the rules of [Section 5.10.1](#flow-facts){.xref} give at a point of a function holds whenever execution reaches that point.
 
-The initial state satisfies I. Each rule establishes that the corresponding step preserves I: R1, R4 and R5 preserve I1 and I2 at the point a loan is created; R2, R3 and R9 ensure that no action invalidates storage that a live loan refers to; R6 and R7 carry anchors across calls so that I3 holds in the caller, and the implicit uses at function exit make the callee's view of liveness agree with the caller's; R8 records every place that can reach a stored value through its roots and keeps loans of locals and parameters out of places that outlive them; R10 ensures that region storage referenced by a live value is never released; R11 establishes I5 when values cross between threads, and the rule for module-level variables ([Section 3.2.6](#binding-declarations){.xref}) establishes it for the one kind of place that every thread can name; checked operations can only produce valid values, which gives I4; and every residual run-time check stops execution before an operation that would break I. Statements 1 to 7 of [Section 5.1](#safety-guarantee){.xref} follow from I. This argument is a proof outline: the rules have not been mechanised for Huros, and [Appendix B](#feasibility){.xref} records that status.
+The initial state satisfies I. Each rule establishes that the corresponding step preserves I: R1, R4 and R5 preserve I1 and I2 at the point a loan is created; R2, R3 and R9 ensure that no action invalidates storage that a live loan refers to; R6 and R7 carry anchors across calls so that I3 holds in the caller, and the implicit uses at function exit make the callee's view of liveness agree with the caller's; R8 records every place that can reach a stored value through its roots and keeps loans of locals and parameters out of places that outlive them; R10 ensures that region storage referenced by a live value is never released; R11 establishes I5 when values cross between threads, and the rule for module-level variables ([Section 3.2.6](#binding-declarations){.xref}) establishes it for the one kind of place that every thread can name; checked operations can only produce valid values, which gives I4; the flow-fact rules give I6, because checked code changes a term only by an assignment, a loan or a move, which those rules track, and unchecked code writes a local only where the rules keep no facts about it; and every residual run-time check stops execution before an operation that would break I. Statements 1 to 7 of [Section 5.1](#safety-guarantee){.xref} follow from I; I6 is what makes it sound to omit the checks that the facts prove. This argument is a proof outline: the rules have not been mechanised for Huros, and [Appendix B](#feasibility){.xref} records that status.
 
 ## Failure classes {#failure-classes}
 
@@ -233,6 +234,7 @@ The compiler proves indices and arithmetic safe with **[flow facts]{.ix data-ter
 - **Constants and copies.** Initializing or assigning x with a compile-time constant k replaces the facts about x with `x - zero <= k` and `zero - x <= -k`. Assigning `x = y + c` or `x = y - c`, where y is a term other than x and c is a constant, replaces the facts about x with the two facts that fix `x - y` at c or at minus c.
 - **Increments.** Assigning `x = x + c` or `x = x - c`, including `x += c` and `x -= c`, shifts every fact about x by c.
 - **Other changes.** Any other assignment to x removes the facts about x. So do creating an edit loan of x, which includes passing it in `edit` mode, `for edit` over it and capturing it in a closure for editing, and moving out of x. For an array, view or string local, the same actions remove the facts about its length.
+- **Address exposure.** A local whose address is taken with `addressof`, of the local itself or of any part of it, anywhere in the function that declares it or in a closure nested in that function, is not a term anywhere in that function, and neither is its length, because unchecked code can change it through the pointer without an assignment that these rules see ([Section 5.11](#unchecked){.xref}).
 - **Loops over ranges.** `for i in a until b` adds `a <= i` and `i <= b - 1` at the start of the body, and `for i in a to b` adds `a <= i` and `i <= b`. Each bound contributes only if it is a constant, or a term that the loop body does not change by any of the actions above; the range is evaluated once, so a bound that the body changes would no longer describe it.
 - **Joins.** Where paths join, a fact holds if it holds on every incoming path: each bound is the larger of the incoming bounds.
 - **Loop heads.** Let E be the facts on entry to a loop. The facts H at the loop's head start as E. The body is analysed from H, and N is the join of E with the facts at the end of the body and at each `continue` of the loop. The next H keeps each bound of H that is at least as large as the corresponding bound of N and removes every other bound, without closing the result again. This step is called **[widening]{.ix}**, and it repeats until H no longer changes. A loop nested in the body is analysed completely, by the same procedure, each time the body is analysed. The facts after the loop are the join of the facts at its exits, computed from the final H.
@@ -279,7 +281,7 @@ The following operations are allowed only in an **[unchecked]{.ix}** context, wh
 
 | Operation | Obligation the programmer takes on |
 |---|---|
-| `p.load()`, `p.store(value)`, `p.volatileload()`, `p.volatilestore(value)` on a `pointer of T` | p is aligned and refers to live storage holding a valid T (for loads) or writable storage for a T (for stores), and no live loan conflicts with the access. |
+| `p.load()`, `p.store(value)`, `p.volatileload()`, `p.volatilestore(value)` on a `pointer of T` | p is aligned and refers to live storage holding a valid T (for loads) or writable storage for a T (for stores), and no live loan conflicts with the access. A write into a local also follows the rule for writes into locals below. |
 | `p.offset(n)`, `pointer of T.fromaddress(n)` | The resulting address stays within, or one past the end of, the same allocation, or is a device address. |
 | `view of T.fromparts(p, n)`, `editview of T.fromparts(p, n)` | p refers to n valid, initialized elements that stay valid and correctly shared or exclusive for as long as the view is used. |
 | `uncheckedelement(v, i)` | i is less than `v.length`. |
@@ -289,7 +291,9 @@ The following operations are allowed only in an **[unchecked]{.ix}** context, wh
 | Assigning a module-level variable, lending it for editing, moving out of it, or using one whose type is not shareable | No other use of the variable, by another thread, by an interrupt or signal handler, or through a loan that is still live, overlaps or runs concurrently with this one. |
 | Calling a `targetfeature` function without a matching feature test | The processor supports the features. |
 
-Some declaration pragmas are **unchecked assertions** rather than operations: `pragma assume`, `pragma stackcheck off`, and, on a function or variable defined in Huros, `pragma linkname`, `pragma linkage weak` and `pragma section`. The last three can make a definition replace another symbol at link time, such as a routine of the system library, or place data where the loader treats it specially, so their obligation is that the symbol, its linkage and its section are what the rest of the program and the system expect. They are audited like unchecked blocks: the audit report lists them, and `build.unchecked = "deny"` rejects them. On a `foreign` declaration, `pragma linkname` only names the foreign symbol and is not an assertion.
+**Writes into locals.** The flow facts of [Section 5.10.1](#flow-facts){.xref} describe locals, so every unchecked write into the storage of a local, through a pointer or through a view made from one, uses a pointer derived in one of two ways: from `addressof` of the local in the function that declares it or in a closure nested in that function, which keeps the local out of the facts; or from an edit loan of the local while that loan is live, which has already removed its facts. This is part of the obligation of every operation in the table that writes.
+
+Some declaration pragmas are **unchecked assertions** rather than operations: `pragma assume`, `pragma stackcheck off`, and, on a function, variable or constant defined in Huros, `pragma linkname`, `pragma linkage weak` and `pragma section`. The last three can make a definition replace another symbol at link time, such as a routine of the system library, or place data where the loader treats it specially, so their obligation is that the symbol, its linkage and its section are what the rest of the program and the system expect. They are audited like unchecked blocks: the audit report lists them, and `build.unchecked = "deny"` rejects them. On a `foreign` declaration, `pragma linkname` only names the foreign symbol and is not an assertion.
 
 Reinterpreting the bits of a value is checked when both types are **[plain]{.ix}** and every field of both is visible at the call site. The plain types are the integer types of 8, 16, 32, 64 and 128 bits, `integer` and `unsignedinteger`; the floating-point types; vectors and arrays of plain types; structures with the `bits` layout whose fields are integers and booleans; and other structures whose fields are plain and whose layout has no padding bytes. An integer of any other width is not plain, because the bits of its storage beyond its width must agree with its value ([Section 4.2](#primitive-types){.xref}). The visibility condition keeps checked code from forging a value of a type whose private fields carry an invariant that the type's module relies on. It applies wherever checked code turns bytes into values of a plain type: the field types of an `overlay` structure must be fully visible in the module that declares it (`H0322`), and the element type of a `gpu` buffer must be fully visible where the buffer is allocated, uploaded or downloaded (`H0301`). Every bit pattern of a plain type is a valid value and every byte of it is initialized, so `memory.reinterpret of (unsignedinteger32, float32) (1.5)` is checked code. Every other reinterpretation uses the unchecked function `memory.uncheckedreinterpret`, whose obligation is that every byte the result uses comes from an initialized byte of the source and that the result is a valid value of its type, including the loan rules for any storage it refers to ([Section 9.10](#library-memory){.xref}).
 
@@ -483,6 +487,25 @@ error H0401 in message.huros at line 11, column 11
      |           ^^^^^^^ read here
 
   help: print before moving, or keep a copy with message.clone(memory.heap)
+```
+
+```huros
+import memory
+from strings import text
+
+function keep(take text value)
+    print(value)
+
+function main()
+    variable message = text(memory.heap)
+    message.append("hello")
+    print(message)
+    keep(move message)
+```
+
+```output
+hello
+hello
 ```
 
 ### Two editors at once {#example-race}
@@ -800,6 +823,20 @@ error H0404 in exchange.huros at line 7, column 30
   help: use values.swapelements(i, j), which is correct when the indices are equal
 ```
 
+```huros
+function swapat(edit array of (integer, 3) values, unsignedinteger i, unsignedinteger j)
+    values.swapelements(i, j)
+
+function main()
+    variable numbers = [1, 2, 3]
+    swapat(edit numbers, 0, 2)
+    print("{numbers[0]} {numbers[2]}")
+```
+
+```output
+3 1
+```
+
 ### Two editviews of one array {#example-exclusive}
 
 An editview is an exclusive value: it is moved or re-lent, never copied, and a re-lent argument counts as an edit argument for the overlap rule ([Section 5.5](#loans){.xref}). Passing the same editview twice would let `confuse` replace the element that `text` still refers to.
@@ -882,6 +919,23 @@ error H0501 in total.huros at line 8, column 13
   help: give total an initial value, or assign it in an else branch
 ```
 
+```huros
+function boolean ready()
+    return false
+
+function main()
+    variable integer total
+    if ready()
+        total = 1
+    else
+        total = 0
+    print("{total}")
+```
+
+```output
+0
+```
+
 ### Text that outlives its loop iteration {#example-region}
 
 ```huros-reject
@@ -904,6 +958,23 @@ error H0408 in label.huros at line 5, column 17
 
   why: keeping it would leave one copy per iteration in the region until main returns
   help: build the text in a strings.text with an allocator, or use it inside the loop
+```
+
+```huros
+import memory
+from strings import text
+
+function main()
+    constant items = [1, 2, 3]
+    variable label = text(memory.heap)
+    for item in items
+        label.clear()
+        label.append("item {item}")
+    print(label)
+```
+
+```output
+item 3
 ```
 
 ### A residual check where none is allowed {#example-forbid}
