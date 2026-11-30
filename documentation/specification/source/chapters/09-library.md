@@ -109,11 +109,11 @@ export interface negatable of T
 
 **Formatting values.** `formatter` is the destination of `format` and `debugformat`: the text being built by an interpolation, by `print` or by a writer. The prelude gives it three functions, which are everything a type needs to implement `printable`.
 
-| Function | Behaviour |
-|---|---|
-| `function write(edit formatter output, string text)` | Appends `text`. |
-| `function writecharacter(edit formatter output, character value)` | Appends one character. |
-| `function writevalue(edit formatter output, T value) where T is printable` | Appends the text of `value`, formatted without format words. |
+| Signature | Semantics | Allocation | Failure modes | Cost | Compile time |
+|---|---|---|---|---|---|
+| `function write(edit formatter output, string text)` | Appends `text`. | in the destination: the result region for an interpolation, the buffer for `print` and writers | none | linear in the length of `text` | yes |
+| `function writecharacter(edit formatter output, character value)` | Appends one character, encoded in UTF-8. | as `write` | none | constant | yes |
+| `function writevalue(edit formatter output, T value) where T is printable` | Appends the text of `value`, formatted without format words, by calling its `format` function. | as `write`, and whatever `format` of T allocates | those of `format` of T | that of `format` of T | when `format` of T can be |
 
 The format words that apply to every type, `width`, `left`, `right`, `center` and `debug`, are handled by the formatter: `debug` calls `debugformat` instead of `format`, and padding is added around the text the function writes. When a hole asks for right or centered alignment, the formatter first collects that text in the result region of the enclosing statement, so that it can measure it; no other storage is used. The other format words apply only to numbers, strings and characters, as [Section 2.9.5](#interpolation){.xref} lists, and are error `H0311` on any other type.
 
@@ -123,11 +123,11 @@ structure Point
     integer y
 
 function format(Point value, edit formatter output)
-    output.write("(")
+    output.writecharacter("(")
     output.writevalue(value.x)
     output.write(", ")
     output.writevalue(value.y)
-    output.write(")")
+    output.writecharacter(")")
 
 function main()
     constant corner = Point(x = 3, y = -4)

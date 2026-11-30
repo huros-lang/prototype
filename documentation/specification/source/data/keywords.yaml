@@ -98,7 +98,7 @@ keywords:
   - word: unchecked
     category: safety
     origin: added
-    justification: Marks code whose memory safety the programmer asserts; the only way out of the checked subset (G2, G4).
+    justification: Marks code whose memory safety the programmer asserts; the only construct that permits the operations of Section 5.11, beside which only the assumption pragmas make unchecked assertions (G2, G4).
   - word: import
     category: module
     origin: kept from the starting inventory

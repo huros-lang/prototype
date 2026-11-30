@@ -237,3 +237,31 @@ After the table above was first written, the resolutions of findings 1, 2, 7, 9,
 ## Lifting the six-cycle limit
 
 The loop reached the limit of six cycles that the requirements set, without a sign-off. The blocking counts per cycle were 19, 9, 13, 9, 10 and 5. The user then lifted the limit and asked for the loop to continue until the specification is ready to be implemented, that is, until a reviewer signs off with zero blocking findings. The procedure is otherwise unchanged: each further cycle gives a new reviewer only the PDF and the requirements, and the author still never approves its own work.
+
+## Cycle 7
+
+The environment did not let the reviewer write its report into the review folder, so it returned the report as its answer.
+
+**Verdict:** no sign-off, with 5 blocking and 12 non-blocking findings. The reviewer found no em dash, no other language named, no forbidden wording, correct target totals and table of contents, every diagnostic code and pragma used defined, every library name a sample uses defined, and correct check values; it confirmed the release and runner dates it checked, the ubuntu-22.04 deprecation only through a secondary source.
+
+| # | Severity | Location | Finding | Resolution |
+|---|---|---|---|---|
+| 1 | Blocking | 5.5, 5.6, R6, R8, 5.8 | Edit access moved into a call, inside a closure or a structure, did not make the edited places gain the call's anchors, so a thread could store a view of a local into a longer-lived variable. | R6 collects the edited places of a call: places passed in `edit` mode or re-lent, and every place that an argument of any mode, or the callee, can edit through an edit loan it holds, including variables captured for editing. Every root of an edited place gains the anchors of all arguments and the callee. Two precise exceptions apply: a root does not gain the edit loan that is the call's only edit access to it, and a root of unanchored type gains nothing. The soundness outline covers moved exclusive values, and a rejected worked example was added with its accepted version. |
+| 2 | Blocking | 4.17, 4.21.2, 5.11, 9.10, 9.20 | Generic code could reinterpret into a type with private fields, because visibility was undefined for type parameters. | `plain` holds at a place only when every field is visible there. It is the one derived interface that depends on where it is checked: assumed inside a generic declaration and checked at each instantiation site. Reinterpretation sizes are compared per instantiation, and overlay fields may not have types containing type parameters (H0322). |
+| 3 | Blocking | 2.9.5, 6.1 | The evaluation order of interpolation holes and literal elements was unspecified, while sample outputs depended on it. | Holes are evaluated left to right, each completely, before any text is formatted. Literal elements and type-call arguments are evaluated in the order written. Direct formatting into a writer happens only after every hole has run. |
+| 4 | Blocking | 5.7, 6.8, 6.12, 8.9 | GPU kernels inherited a shared result region and an undefined stack check. | Kernel modules have no region (allocation there is H0408). Kernel code may not recurse or call through function values (H0809), so its stack size is fixed at compilation and the driver sizes each launch's stacks, a claim verified on the web and recorded in Appendix B. `build.resultregion` excludes kernel modules. |
+| 5 | Blocking | 8.9 | The manifest example omitted `build.trapstack`. | Added; a script confirmed that every field in the table appears in the example. |
+| 6 | Non-blocking | 3.1 | The ordering rule read as forbidding declaration pragmas. | It names module pragmas and imports only. |
+| 7 | Non-blocking | 6.5 | Unanchored closures were said to be sendable. | Sending also needs `sendable`. |
+| 8 | Non-blocking | 2.6 | `unchecked` was called the only way out of the checked subset. | Reworded to account for the assumption pragmas. |
+| 9 | Non-blocking | 9.9 | Math examples printed exact values beyond the stated accuracy. | Exactly representable results, IEEE 754 special values and the axis results of `arctangent2` are returned exactly. |
+| 10 | Non-blocking | 9.20 | The launch example used an undefined kernel, and the module had no way to pass a buffer to a kernel. | A `kernelargument` type and an `asargument` function pass buffers, the device layout of views is stated in 4.21, and the example launches the documented `scale` kernel. |
+| 11 | Non-blocking | 8.2 | The output tree named a freestanding executable `firmware.elf`. | `greeter.elf`. |
+| 12 | Non-blocking | 9.4 | The formatter functions lacked the builtin columns and `writecharacter` had no example. | Full columns, and the Point example uses `writecharacter`. |
+| 13 | Non-blocking | 11.6.6 | `bpfeb` was link only although a big-endian guest could run its tests. | Tested in an s390x guest under QEMU, assumed, with link only as the fallback. |
+| 14 | Non-blocking | 2.4 | Field-word recognition was ambiguous. | Lowercase only, first word of a line, with a backslash escape. |
+| 15 | Non-blocking | 3.4.3, 4.18 | The `edit` marker for places coerced to editviews was undefined. | Required, whatever the parameter's mode, and it makes the edit loan of the call (H0414). A scan found no sample without it. |
+| 16 | Non-blocking | 7.9, B | Solaris had no linker row and LLD support for illumos and Solaris was unrecorded. | Added, with LLD assumed and the system linker in the guest as the fallback. |
+| 17 | Non-blocking | 5.3 | The originality argument skipped the nearest conventional mechanisms. | The table now addresses parameter-passing modes and plain secondary stacks, and states what Huros adds. |
+
+Before resubmitting, the author traced the accepted parallel samples through the new R6 by hand. The trace showed that an unconditional exception for a root's own loan would be unsound when a call holds two disjoint editviews of one root, so the exception was narrowed to a call's only edit access. The strict rebuild passed: 312 pages, 128 code blocks validated, and 45 validator tests.

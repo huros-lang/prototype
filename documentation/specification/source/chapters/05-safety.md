@@ -42,10 +42,10 @@ Huros obtains the guarantee with no garbage collector, no reference counts and n
 
 | Mechanism | Problem it solves | Conventional approach and why it was rejected |
 |---|---|---|
-| **Access modes** `read`, `edit`, `take`, with `edit` and `move` written at the call site ([Section 5.5](#loans){.xref}) | Stating whether a function may modify or keep what it is given | Reference types with lifetime parameters make every signature that relates two references carry abstract lifetime names, which every writer and reader of such a signature must learn (G3). Reference counting pays for every copy and cannot express exclusive access (G1). |
+| **Access modes** `read`, `edit`, `take`, with `edit` and `move` written at the call site ([Section 5.5](#loans){.xref}) | Stating whether a function may modify or keep what it is given | Reference types with lifetime parameters make every signature that relates two references carry abstract lifetime names, which every writer and reader of such a signature must learn (G3). Reference counting pays for every copy and cannot express exclusive access (G1). Parameter-passing modes alone, which say whether a callee reads, updates or consumes an argument, cannot say how long a returned value depends on the arguments; Huros adds anchors, which the compiler infers, and `from` clauses on the signatures that return loans. |
 | **Anchors** and the `from` clause, which names parameters ([Section 5.6](#anchors){.xref}) | Functions that return views and loans into their arguments | Lifetime variables are rejected as above; forbidding returned views forces copies (G1). Naming a parameter that already exists adds no new concept. |
 | **One anchor per structure value** | Parsers, cursors and other structures that hold views | Types parameterized by lifetimes are precise but add a second level of annotation. Huros accepts a small loss of precision: a structure holding views from two sources lives as long as the shorter-lived source. |
-| **Result regions** ([Section 5.7](#result-regions){.xref}) | Returning text and arrays whose size is known only at run time | A heap allocation per result violates G1; caller-provided buffers force two-pass interfaces (G3); fixed-capacity results truncate or fail. |
+| **Result regions** ([Section 5.7](#result-regions){.xref}) | Returning text and arrays whose size is known only at run time | A heap allocation per result violates G1; caller-provided buffers force two-pass interfaces (G3); fixed-capacity results truncate or fail. A plain secondary stack per thread, released when the allocating function returns, cannot hold a value that its caller keeps; Huros adds owners, inferred from where each value is stored, so that storage lives until its owner ends, and the loop rule, which bounds the storage kept across iterations. |
 | **Flow facts** and `pragma checks forbid` ([Section 5.10](#reconciliation){.xref}) | Proving indices and arithmetic safe at no run-time cost, and knowing that they were proved | Implicit checks that the optimizer removes only when it happens to prove them leave the programmer unable to know or require that a check is gone (G1). Dependent types make the programmer write proofs (G3). |
 | **Static destruction placement** ([Section 5.4](#ownership){.xref}) | Deterministic cleanup after a value is moved on some paths | Run-time flags recording whether a value was moved are hidden bookkeeping (G1). |
 | **Closures as anchored values** ([Section 6.5](#closures){.xref}) | Callbacks and structured parallelism | A separate thread-safety system for closures; in Huros the ordinary loan rules check them, so one rule set covers sequential and parallel code (G3). |
@@ -132,7 +132,7 @@ export function integer countwords(string text)
 
 Because `nexttoken` declares `from state.source`, each word depends on `text` and not on the loan of `state`, so the loop may call `nexttoken` again while the previous word is still in use.
 
-**Anchors that flow into edited places.** A function may store a value it receives into a place it edits, as `list.append` does. At a call, every root of every place passed in `edit` mode or re-lent therefore gains the anchor sets of all argument values and of the callee when it is a closure; calling a closure counts as passing the variables it captures for editing in `edit` mode (rule R6). This is conservative and needs no annotation.
+**Anchors that flow into edited places.** A function may store a value it receives into a place it edits, as `list.append` does. A call can edit a place in more ways than through an `edit` argument: a closure moved into it can edit the variables it captured for editing, and a structure moved into it can edit through the edit loans it holds. Rule R6 therefore collects the **edited places** of a call: the places passed in `edit` mode or re-lent, and every place that an argument value of any mode, or the callee, can edit through an edit loan it holds, directly or inside a structure, tuple, optional, editview, `editdynamic` value or closure. Every root of every edited place gains the anchor sets of all argument values and of the callee, with two exceptions that lose nothing. A root does not gain an edit loan of itself, or of a part of itself, that is the call's only edit access to the root, such as the loan by which a closure captured it: a value holding that loan could be stored into the root only through a second edit path to it. When a call has several edit paths into one root, such as two disjoint editviews made by `editsplitat`, the root gains them all. A root whose type is unanchored gains nothing, because no value of its type can depend on a loan. This is conservative and needs no annotation; [Section 5.12](#example-moved-edit){.xref} shows a program it rejects.
 
 **Interior mutability.** A type has **interior mutability** when it contains `memory.cell` or one of the atomic and synchronization types of the `atomics` and `sync` modules; these are the only values that can change through a read loan, and the compiler recognizes them structurally. Every one of these types requires its contents to be `unanchored`, and so do the types through which several owners or endpoints share one value (`memory.shared`, `memory.atomicshared` and the channel endpoints of `sync`). A value stored through a read loan therefore never depends on storage other than static storage, whichever closure, field or loan the store goes through, so no anchors flow through read loans and none need to be tracked. A program that needs to keep loans or views in mutable shared state keeps them in a place it edits instead.
 
@@ -158,7 +158,7 @@ A region value may not reach a place that has among its roots a parameter, a cap
 
 <!-- generate: region-diagram -->
 
-**Sizes.** On hosted targets the main thread's region reserves 8 MiB of address space by default, committed as it is used; the manifest field `build.resultregion` changes it ([Section 8.7](#manifest){.xref}). WebAssembly cannot reserve address space without committing it, so on WebAssembly targets the region is a block of linear memory of that size, obtained at start-up. Threads created by the `threads` module have regions of 1 MiB by default, which the manifest field `build.threadregion` changes. A thread that the program did not create, such as a system thread that calls a Huros function through a foreign callback, starts without a region and with a limit of zero. When an allocation fails the limit comparison, it creates a region of `build.threadregion` bytes if the thread has none and tries again, and traps with `T0005` only otherwise, so the fast path is unchanged; the region is released when the thread ends. Such a thread needs no stack limit on hosted targets, whose stacks end in guard pages, and on WebAssembly every thread enters through the runtime's thread start, which sets its limit. On freestanding targets the default size is zero, which disables the region: an operation that would allocate in it is error `H0408` until the manifest gives a size, and the storage is then a static array.
+**Sizes.** On hosted targets the main thread's region reserves 8 MiB of address space by default, committed as it is used; the manifest field `build.resultregion` changes it ([Section 8.7](#manifest){.xref}). WebAssembly cannot reserve address space without committing it, so on WebAssembly targets the region is a block of linear memory of that size, obtained at start-up. Threads created by the `threads` module have regions of 1 MiB by default, which the manifest field `build.threadregion` changes. A thread that the program did not create, such as a system thread that calls a Huros function through a foreign callback, starts without a region and with a limit of zero. When an allocation fails the limit comparison, it creates a region of `build.threadregion` bytes if the thread has none and tries again, and traps with `T0005` only otherwise, so the fast path is unchanged; the region is released when the thread ends. Such a thread needs no stack limit on hosted targets, whose stacks end in guard pages, and on WebAssembly every thread enters through the runtime's thread start, which sets its limit. On freestanding targets the default size is zero, which disables the region: an operation that would allocate in it is error `H0408` until the manifest gives a size, and the storage is then a static array. GPU kernel modules have no region whatever the manifest says ([Section 6.12](#hardware){.xref}).
 
 **Interrupts and signals.** An interrupt or signal handler that uses the region runs to completion before the interrupted code resumes and releases everything it allocated. If it interrupts an allocation between reading and writing the top, it allocates at the same address and has released that storage before the interrupted allocation completes. The region therefore needs no masking of interrupts.
 
@@ -184,7 +184,7 @@ Liveness is computed backward over the graph and the other components forward, t
 | R3 Move | A place moved from is full and owned by the function: its path starts at a local, a `take` parameter or a variable captured by ownership, and goes only through fields and tuple elements, never through a loan, a view, an editview, an element or a field of a value with a cleanup function. No live loan overlaps it. Afterwards it is empty. | `H0401`, `H0406`, `H0411`, `H0421` |
 | R4 Lend for reading | The place is full and no live edit loan overlaps it. | `H0403` |
 | R5 Lend for editing | The place is full and mutable, and no live loan overlaps it. | `H0402`, `H0403`, `H0409` |
-| R6 Call | Arguments satisfy R3, R4 or R5 for their modes; no two arguments overlap if either is in `edit` mode, and no edit loan of the call overlaps a loan held by another argument's value. The result's anchors are those given in [Section 5.6](#anchors){.xref}. Every root of each place passed in `edit` mode or re-lent, and of each variable that a called closure captures for editing, gains the anchors of every argument value and of the callee. Nothing needs to be recorded for places with interior mutability, whose contents are unanchored ([Section 5.6](#anchors){.xref}). | `H0404` |
+| R6 Call | Arguments satisfy R3, R4 or R5 for their modes; no two arguments overlap if either is in `edit` mode, and no edit loan of the call overlaps a loan held by another argument's value. The result's anchors are those given in [Section 5.6](#anchors){.xref}. The edited places of the call are the places passed in `edit` mode or re-lent and every place that an argument value of any mode, or the callee, can edit through an edit loan it holds, directly or inside another value, which includes every variable that a closure among them captures for editing. Every root of each edited place gains the anchors of every argument value and of the callee, except an edit loan of the root, or of a part of it, that is the call's only edit access to the root, and except when the root's type is unanchored. Nothing needs to be recorded for places with interior mutability, whose contents are unanchored ([Section 5.6](#anchors){.xref}). | `H0404` |
 | R7 Return | With a `from` clause, the returned value's anchors are static or covered by the clause; without one, they are static, the caller's region, or the contents of parameters whose types contain a type parameter that occurs in the result type. They never include a loan of a local, including a `take` parameter, nor the loan of a parameter that the clause does not name. | `H0407`, `H0415` |
 | R8 Store | Storing a value into a place, and adding anchors to it by R6, adds the anchors to the anchor set of every root of the place. When a root is a parameter or a captured variable, the anchors may not include a loan of a local or the loan of a parameter, because the place outlives both. | `H0416` |
 | R9 Destroy | When a place is destroyed, no live loan overlaps it. | `H0405` |
@@ -201,7 +201,7 @@ Liveness is computed backward over the graph and the other components forward, t
 - **I5.** For any two threads, the loans each holds on places reachable from the other are read loans of shareable types, or the places are disjoint.
 - **I6.** Every flow fact that the rules of [Section 5.10.1](#flow-facts){.xref} give at a point of a function holds whenever execution reaches that point.
 
-The initial state satisfies I. Each rule establishes that the corresponding step preserves I: R1, R4 and R5 preserve I1 and I2 at the point a loan is created; R2, R3 and R9 ensure that no action invalidates storage that a live loan refers to; R6 and R7 carry anchors across calls so that I3 holds in the caller, and the implicit uses at function exit make the callee's view of liveness agree with the caller's; R8 records every place that can reach a stored value through its roots and keeps loans of locals and parameters out of places that outlive them; R10 ensures that region storage referenced by a live value is never released; R11 establishes I5 when values cross between threads, and the rule for module-level variables ([Section 3.2.6](#binding-declarations){.xref}) establishes it for the one kind of place that every thread can name; checked operations can only produce valid values, which gives I4; the flow-fact rules give I6, because checked code changes a term only by an assignment, a loan or a move, which those rules track, and unchecked code writes a local only where the rules keep no facts about it; and every residual run-time check stops execution before an operation that would break I. Statements 1 to 7 of [Section 5.1](#safety-guarantee){.xref} follow from I; I6 is what makes it sound to omit the checks that the facts prove. This argument is a proof outline: the rules have not been mechanised for Huros, and [Appendix B](#feasibility){.xref} records that status.
+The initial state satisfies I. Each rule establishes that the corresponding step preserves I: R1, R4 and R5 preserve I1 and I2 at the point a loan is created; R2, R3 and R9 ensure that no action invalidates storage that a live loan refers to; R6 and R7 carry anchors across calls so that I3 holds in the caller, whichever way the callee can edit: through `edit` arguments, through re-lent exclusive values, or through edit loans inside moved or copied arguments and inside the callee, and the implicit uses at function exit make the callee's view of liveness agree with the caller's; R8 records every place that can reach a stored value through its roots and keeps loans of locals and parameters out of places that outlive them; R10 ensures that region storage referenced by a live value is never released; R11 establishes I5 when values cross between threads, and the rule for module-level variables ([Section 3.2.6](#binding-declarations){.xref}) establishes it for the one kind of place that every thread can name; checked operations can only produce valid values, which gives I4; the flow-fact rules give I6, because checked code changes a term only by an assignment, a loan or a move, which those rules track, and unchecked code writes a local only where the rules keep no facts about it; and every residual run-time check stops execution before an operation that would break I. Statements 1 to 7 of [Section 5.1](#safety-guarantee){.xref} follow from I; I6 is what makes it sound to omit the checks that the facts prove. This argument is a proof outline: the rules have not been mechanised for Huros, and [Appendix B](#feasibility){.xref} records that status.
 
 ## Failure classes {#failure-classes}
 
@@ -295,7 +295,7 @@ The following operations are allowed only in an **[unchecked]{.ix}** context, wh
 
 Some declaration pragmas are **unchecked assertions** rather than operations: `pragma assume`, `pragma stackcheck off`, and, on a function, variable or constant defined in Huros, `pragma linkname`, `pragma linkage weak` and `pragma section`. The last three can make a definition replace another symbol at link time, such as a routine of the system library, or place data where the loader treats it specially, so their obligation is that the symbol, its linkage and its section are what the rest of the program and the system expect. They are audited like unchecked blocks: the audit report lists them, and `build.unchecked = "deny"` rejects them. On a `foreign` declaration, `pragma linkname` only names the foreign symbol and is not an assertion.
 
-Reinterpreting the bits of a value is checked when both types are **[plain]{.ix}** and every field of both is visible at the call site. The plain types are the integer types of 8, 16, 32, 64 and 128 bits, `integer` and `unsignedinteger`; the floating-point types; vectors and arrays of plain types; structures with the `bits` layout whose fields are integers and booleans; and other structures whose fields are plain and whose layout has no padding bytes. An integer of any other width is not plain, because the bits of its storage beyond its width must agree with its value ([Section 4.2](#primitive-types){.xref}). The visibility condition keeps checked code from forging a value of a type whose private fields carry an invariant that the type's module relies on. It applies wherever checked code turns bytes into values of a plain type: the field types of an `overlay` structure must be fully visible in the module that declares it (`H0322`), and the element type of a `gpu` buffer must be fully visible where the buffer is allocated, uploaded or downloaded (`H0301`). Every bit pattern of a plain type is a valid value and every byte of it is initialized, so `memory.reinterpret of (unsignedinteger32, float32) (1.5)` is checked code. Every other reinterpretation uses the unchecked function `memory.uncheckedreinterpret`, whose obligation is that every byte the result uses comes from an initialized byte of the source and that the result is a valid value of its type, including the loan rules for any storage it refers to ([Section 9.10](#library-memory){.xref}).
+Reinterpreting the bits of a value is checked when both types are **[plain]{.ix}** where the call is written, which includes that every field of both is visible there ([Section 4.17](#generics){.xref}). The plain types are the integer types of 8, 16, 32, 64 and 128 bits, `integer` and `unsignedinteger`; the floating-point types; vectors and arrays of plain types; structures with the `bits` layout whose fields are integers and booleans; and other structures whose fields are plain and whose layout has no padding bytes. An integer of any other width is not plain, because the bits of its storage beyond its width must agree with its value ([Section 4.2](#primitive-types){.xref}). The visibility condition keeps checked code from forging a value of a type whose private fields carry an invariant that the type's module relies on. It applies wherever checked code turns bytes into values of a plain type: the field types of an `overlay` structure must be fully visible in the module that declares it (`H0322`), and the element type of a `gpu` buffer must be fully visible where the buffer is allocated, uploaded or downloaded (`H0301`). Generic code meets the condition only through the bound `T is plain`, which every instantiation checks at its own site, and the sizes of the two types of a reinterpretation are compared at each instantiation (`H0301`), so a generic function cannot forge a value that its caller could not. Every bit pattern of a plain type is a valid value and every byte of it is initialized, so `memory.reinterpret of (unsignedinteger32, float32) (1.5)` is checked code. Every other reinterpretation uses the unchecked function `memory.uncheckedreinterpret`, whose obligation is that every byte the result uses comes from an initialized byte of the source and that the result is a valid value of its type, including the loan rules for any storage it refers to ([Section 9.10](#library-memory){.xref}).
 
 **Audit surface.** Every unchecked construct is visible to tools:
 
@@ -650,6 +650,70 @@ function main()
         owned.append("kept")
         constant slot = edit holder
         slot.label = owned
+    print(holder.label)
+```
+
+```output
+kept
+```
+
+### Edit access moved into a call {#example-moved-edit}
+
+A closure moved into a call can still edit the variables it captured for editing, so those variables count as edited places of the call and gain the anchors of its arguments ([Section 5.6](#anchors){.xref}). Without that rule, this program would store a view of `owned` into `holder` through a thread.
+
+```huros-reject
+import memory
+import threads
+from strings import text
+
+structure Holder
+    string label
+
+function main()
+    variable holder = Holder(label = "static")
+    if true
+        variable owned = text(memory.heap)
+        owned.append("temporary")
+        function store()
+            holder.label = owned
+        function idle()
+            pass
+        threads.join(move store, move idle)
+    print(holder.label)
+```
+
+```diagnostic
+error H0405 in holder.huros at line 17, column 9
+  owned is destroyed at the end of its block while holder still refers to it
+
+  11 |         variable owned = text(memory.heap)
+     |                  ^^^^^ declared in the if block, which ends after line 17
+  17 |         threads.join(move store, move idle)
+     |         ^^^^^^^^^^^^ store can edit holder and reads owned, and is moved into this call
+  18 |     print(holder.label)
+     |           ^^^^^^ used here, after owned is destroyed
+
+  why: holder is an edited place of the call, so it gains the anchors of every argument
+  help: declare owned before holder, in the same block, so that it lives longer
+```
+
+```huros
+import memory
+import threads
+from strings import text
+
+structure Holder
+    string label
+
+function main()
+    variable owned = text(memory.heap)
+    owned.append("kept")
+    variable holder = Holder(label = "static")
+    function store()
+        holder.label = owned
+    function idle()
+        pass
+    threads.join(move store, move idle)
     print(holder.label)
 ```
 

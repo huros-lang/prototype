@@ -8,13 +8,19 @@ description: |
 types:
   outputview:
     declaration: export structure outputview of T where T is plain
-    semantics: A kernel output through which each GPU thread can write only the element at its own global index. It is not copyable, and each GPU thread receives its own value as a `take` parameter of the kernel.
+    semantics: A kernel output through which each GPU thread can write only the element at its own global index. It is not copyable, and each GPU thread receives its own value as a `take` parameter of the kernel. On the device it is laid out as a view, the address of the first element and then the length.
   device:
     declaration: export structure device
     semantics: An open GPU and its driver context. Host only.
   devicebuffer:
     declaration: export structure devicebuffer of T where T is plain
     semantics: Memory on the device for a number of T values, set to zero bytes when it is allocated, released when the buffer is destroyed. T is plain, and every field of T must be visible where a buffer is allocated, uploaded or downloaded (`H0301`), so the memory always holds valid values and no private invariant can be forged. It holds a read loan of its device, so it cannot outlive the device's driver context. Host only.
+  kernelargument:
+    declaration: |
+      export structure kernelargument
+          export unsignedinteger64 address
+          export unsignedinteger64 length
+    semantics: A device buffer as a kernel's `view of T` or `outputview of T` parameter receives it, the device address of the first element and then the length in elements, made by `asargument`. Host only.
   kernelmodule:
     declaration: export structure kernelmodule
     semantics: A loaded PTX module. It holds a read loan of its device. Host only.
@@ -123,6 +129,17 @@ functions:
           variable copy = array of (float32, 4) (0.0)
           must buffer.download(edit copy)
           print("{copy[3]}")
+  - name: asargument
+    signature: export function kernelargument asargument(read devicebuffer of T buffer) where T is plain
+    semantics: The buffer as a kernel argument, for a parameter of type `view of T` or `outputview of T`; `launch` receives the address of the result. This is how a kernel receives a buffer. Host only.
+    errors: none
+    complexity: constant
+    allocation: none
+    safety: none; passing the result to `launch` is part of that function's obligation
+    example: |
+      if constant card = gpu.opendevice(0)
+          constant buffer = must card.allocatebuffer of float32 (16)
+          print("{buffer.asargument().length}")
   - name: loadmodule
     signature: export function kernelmodule loadmodule(read device card, view of unsignedinteger8 image) from card fails error
     semantics: Loads PTX text, such as a file embedded with `embedfile`. Host only.
@@ -144,8 +161,15 @@ functions:
     example: |
       if constant card = gpu.opendevice(0)
           constant code = must card.loadmodule(embedfile("kernels.ptx"))
-          unchecked "reset exists in kernels.ptx and takes no arguments"
-              must code.launch("reset", [1, 1, 1], [256, 1, 1], [])
+          constant input = must card.allocatebuffer of float32 (256)
+          constant output = must card.allocatebuffer of float32 (256)
+          constant arguments = [input.asargument(), output.asargument()]
+          unchecked "scale takes a view and an outputview of float32; the buffers are distinct"
+              constant first = addressof(arguments[0]).address
+              constant second = addressof(arguments[1]).address
+              constant addresses = [pointer of unsignedinteger8.fromaddress(first),
+                  pointer of unsignedinteger8.fromaddress(second)]
+              must code.launch("scale", [1, 1, 1], [256, 1, 1], addresses)
           must card.synchronize()
   - name: synchronize
     signature: export function synchronize(read device card) fails error

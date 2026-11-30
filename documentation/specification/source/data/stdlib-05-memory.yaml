@@ -228,7 +228,7 @@ functions:
       forgotten
   - name: reinterpret
     signature: export function T reinterpret(take S value) where T is plain, S is plain
-    semantics: The bits of `value` as a T of the same size, written `memory.reinterpret of (T, S) (value)`, or `memory.reinterpret of T (value)` when the type of `value` is known. Both types must be `plain`, and every field of both must be visible where the call is written ([Section 5.11](#unchecked){.xref}), so every byte is initialized, every bit pattern is a valid T, and no private invariant can be forged. Different sizes, or a type with fields hidden from the caller, are error `H0301`.
+    semantics: The bits of `value` as a T of the same size, written `memory.reinterpret of (T, S) (value)`, or `memory.reinterpret of T (value)` when the type of `value` is known. Both types must be `plain` where the call is written, which includes that every field of both is visible there; in generic code the bounds carry the condition, and each instantiation checks it at its own site ([Section 5.11](#unchecked){.xref}). So every byte is initialized, every bit pattern is a valid T, and no private invariant can be forged. Different sizes, or a type with fields hidden from the caller, are error `H0301`.
     errors: none
     complexity: constant
     allocation: none

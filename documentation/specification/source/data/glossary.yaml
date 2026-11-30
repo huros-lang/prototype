@@ -72,7 +72,7 @@ terms:
   - term: place
     definition: A location that holds a value, such as a variable, field, element or the referent of a loan.
   - term: plain
-    definition: Derived property of a type whose every bit pattern is a valid value and which has no padding bytes, such as the integer types of widths 8, 16, 32, 64 and 128, `integer`, `unsignedinteger` and the floating-point types; reinterpreting one plain type as another is checked code when every field of both is visible.
+    definition: Derived property of a type at a place in the program, holding when every bit pattern is a valid value, the type has no padding bytes and every field of it is visible there, as for the integer types of widths 8, 16, 32, 64 and 128, `integer`, `unsignedinteger` and the floating-point types; reinterpreting one plain type as another is checked code.
   - term: pragma
     definition: A compiler directive from a fixed list, written `pragma` name arguments.
   - term: prelude

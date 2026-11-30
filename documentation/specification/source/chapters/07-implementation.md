@@ -81,7 +81,8 @@ Every `huros` executable contains code generators for every supported target, so
 | Linux and Android | LLD | for `gnu`, link-time stubs generated from the published symbol version lists of the GNU system library; for `musl`, the static library built from source; for Android, the NDK |
 | Windows | LLD | import libraries generated from the export lists of the system libraries; the `gnu` and `gnullvm` environments use MinGW-w64 libraries; Cygwin uses the Cygwin libraries |
 | Apple platforms | the linker of the installed Xcode | the Xcode SDK; Apple's licence allows these SDKs only on Apple hardware, so Apple targets are linked on macOS hosts |
-| BSDs and illumos | LLD | libraries taken from the system's release images |
+| BSDs | LLD | libraries taken from the system's release images |
+| illumos and Solaris | LLD where it supports these systems, otherwise the system's own linker inside the virtual machine that runs the tests ([Section 11.6](#ci-status){.xref}) | libraries taken from the system's release images, or the system's own inside the virtual machine |
 | WebAssembly | LLD | the WASI system library for WASI targets; the Emscripten SDK for the Emscripten target; nothing for `unknown` and `none` |
 | Freestanding and UEFI | LLD | none; the target support package provides start-up code and a linker script for the target's reference board, which a program can replace ([Section 6.12](#hardware){.xref}) |
 

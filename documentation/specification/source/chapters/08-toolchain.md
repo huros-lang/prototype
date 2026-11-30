@@ -55,7 +55,7 @@ compiled/
             greeter
     aarch64-unknown-none/
         release/
-            firmware.elf
+            greeter.elf
 ```
 
 Executables are named after the package (after the file for a single-file program), with the conventional extension of the target: `.exe` on Windows, `.wasm` on WebAssembly, `.efi` on UEFI and `.elf` on freestanding targets. For `nvptx64-nvidia-cuda` the executable kind is a PTX text file with the extension `.ptx`, which a host program embeds with `embedfile` ([Section 9.20](#library-gpu){.xref}).
@@ -259,6 +259,7 @@ resultregion = 8388608              # bytes for the main thread's result region;
 threadregion = 1048576              # bytes for the result region of each other thread
 linkerscript = "boards/board.ld"    # freestanding targets: memory map of the board
 startup = "default"                 # freestanding targets: "default" or "none"
+trapstack = 1024                    # freestanding targets: bytes of the trap stack
 compiletimelimit = 100000000        # operations allowed in one compile-time evaluation
 targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-musl"]
 
@@ -291,7 +292,7 @@ lto = "thin"                        # "off", "thin" or "full"
 | `dependencies.NAME.unchecked` | `"allow"` or `"deny"` | `"allow"` | no | `"deny"` fails the build if the dependency contains unchecked code. |
 | `dependencies.NAME.audit` | string, `"sha256:"` and a hash | none | no | Fails the build if the dependency's unchecked report differs from the audited one. |
 | `build.unchecked` | `"allow"` or `"deny"` | `"allow"` | no | Whether this package may contain unchecked code. |
-| `build.resultregion` | integer | 8388608 on hosted targets, 0 on freestanding targets | no | Result region size of the main thread, in bytes. |
+| `build.resultregion` | integer | 8388608 on hosted targets, 0 on freestanding targets | no | Result region size of the main thread, in bytes; GPU kernel modules have no region ([Section 6.12](#hardware){.xref}). |
 | `build.threadregion` | integer | 1048576 | no | Result region size of each thread created by the `threads` module, in bytes. |
 | `build.linkerscript` | string, a path | the reference board's script from the target support package | no | Linker script for freestanding targets, relative to the source root ([Section 6.12](#hardware){.xref}). |
 | `build.startup` | `"default"` or `"none"` | `"default"` | no | Whether freestanding executables link the support package's start-up code and vector table. |
@@ -425,7 +426,7 @@ Every code that this specification assigns is listed below. Codes beginning with
 | `H0318` | A trap during compile-time evaluation. |
 | `H0320` | A structure or enumeration that contains itself by value. |
 | `H0321` | A module-level constant whose value depends on itself. |
-| `H0322` | A field type that the `bits` or `overlay` layout does not allow, or unused bits of a `bits` structure that are not declared. |
+| `H0322` | A field type that the `bits` or `overlay` layout does not allow, including an overlay field type that contains a type parameter, or unused bits of a `bits` structure that are not declared. |
 | `H0323` | An entry function whose signature is not the one its target requires, or a trap handler whose signature differs from `function never name(diagnostics.trapinfo information)`. |
 | `H0324` | A parameter default that is not a compile-time constant, or a parameter with a default before one without. |
 | `H0325` | A function without a body outside an interface or a `foreign` declaration. |
@@ -467,7 +468,7 @@ Every code that this specification assigns is listed below. Codes beginning with
 | `H0806` | An unchecked function without `safety` documentation. |
 | `H0807` | A dependency whose unchecked code differs from its audited hash. |
 | `H0808` | A freestanding program without a trap handler on a target whose program model requires one. |
-| `H0809` | A kernel parameter of a type that kernels do not accept. |
+| `H0809` | A kernel parameter of a type that kernels do not accept, or kernel code that recurses or calls through a function value. |
 | `H0810` | A direct call of a function with the `interrupt` or `ptxkernel` calling convention, a use of one as a value other than as the argument of `hardware.handler`, or an argument of `hardware.handler` that is not an interrupt function. |
 | `H0811` | A trap handler whose calls could need more stack than the trap stack, or that recurses or calls through a function value. |
 | `H0812` | A BPF program that recurses, calls through a function value, or could use more than 512 bytes of stack. |

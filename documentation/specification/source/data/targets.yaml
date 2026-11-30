@@ -626,9 +626,9 @@ groups:
         how: Programs are loaded into the runner's Linux kernel with its BPF test-run facility, using the runner's administrator access. They run in the kernel's BPF virtual machine, so, like WebAssembly, this target is counted with emulation.
         basis: Verified that hosted Linux runners grant administrator access and that the kernel provides the facility; that the programs the compiler emits under the model of Section 6.12 pass the kernel's verifier is assumed.
       - id: bpfeb-unknown-none
-        status: link
-        how: Compiled to BPF object files; there is no linker step for BPF, and loading needs a big-endian kernel.
-        basis: Verified; no hosted runner has a big-endian kernel.
+        status: emulated
+        how: No hosted runner has a big-endian kernel, so programs are loaded into the kernel of a big-endian s390x Linux guest that QEMU full-system emulation runs on `ubuntu-24.04`, with the kernel's BPF test-run facility and administrator access inside the guest.
+        basis: Assumed that the s390x kernel of the guest image provides the BPF test-run facility; fallback is link only, compiling to BPF object files.
   - key: linux-x86
     title: Linux on x86 and x86-64
     intro: |

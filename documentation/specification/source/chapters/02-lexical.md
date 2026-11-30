@@ -87,7 +87,7 @@ Documentation attaches to the declaration that follows it: a module-level declar
 The text of a documentation body has a small fixed format.
 
 - The first paragraph is the **summary**. Editors show it in completion lists and hover.
-- A line that begins with one of the field words below starts a field. The field continues on following lines until a blank line or another field word.
+- A line that begins with one of the field words below starts a field. The field continues on following lines until a blank line or another field word. Field words are recognised only in lowercase and only as the first word of a line, so a summary that begins with `Returns` is text. A text line that must begin with a field word in lowercase starts with a backslash, which is not shown: `\see` begins a line with the word `see`.
 - Text between two backquote characters is shown as code. A line that begins with a hyphen and a space is a list item.
 
 | Field | Form | Meaning and check |
@@ -203,7 +203,7 @@ Any other escape is error `H0017`. A brace that is not escaped starts or ends in
 
 **[Interpolation]{.ix}** inserts the text of a value into a string. A hole is an expression between braces, optionally followed by `as` and a format specification: `"total {count}"`, `"{address as hex width 8 zeropad}"`. The expression in a hole is an ordinary expression and may itself contain string literals. An empty hole is error `H0018`.
 
-Interpolation is validated entirely at compile time: the expression in each hole is parsed and type-checked like any other expression, its type must satisfy the `printable` interface ([Section 9.4](#standard-interfaces){.xref}), and every format word must apply to that type. A literal with at least one hole produces a new `string` in the result region of the enclosing statement ([Section 5.7](#result-regions){.xref}); when the string is passed straight to a writer, the compiler may format directly into the writer instead, which changes no observable behaviour.
+Interpolation is validated entirely at compile time: the expression in each hole is parsed and type-checked like any other expression, its type must satisfy the `printable` interface ([Section 9.4](#standard-interfaces){.xref}), and every format word must apply to that type. A literal with at least one hole produces a new `string` in the result region of the enclosing statement ([Section 5.7](#result-regions){.xref}); when the string is passed straight to a writer, the compiler may, after evaluating every hole, format directly into the writer instead of building the string first, which changes no observable behaviour because every hole has already run ([Section 6.1](#evaluation-order){.xref}).
 
 | Format words | Applies to | Effect |
 |---|---|---|
