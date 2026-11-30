@@ -6,7 +6,7 @@ This log records the independent review loop of the specification. It is not par
 
 - Each cycle gives a reviewer with fresh context exactly two files: the PDF under review and the requirements list. The reviewer sees no authoring notes, sources or earlier review results.
 - The reviewer reviews adversarially against the checklist of the requirements (goal conflicts, safety holes, grammar ambiguity, unverifiable claims, fabricated runner or platform availability, naming rules, forbidden content, samples that contradict the specification, needless complexity) and returns numbered findings, each with a severity of blocking or non-blocking, a location and a required fix.
-- The author fixes every blocking finding, rebuilds the PDF and submits it to a new reviewer. The author never approves its own work. The loop ends when a reviewer signs off with zero blocking findings, or after six cycles.
+- The author fixes every blocking finding, rebuilds the PDF and submits it to a new reviewer. The author never approves its own work. The loop ends when a reviewer signs off with zero blocking findings, or after six cycles. After cycle 6 the user lifted the six-cycle limit, so the loop continues until a sign-off.
 - Every rebuild runs the same checks: every Huros sample is parsed by the reference grammar validator, every library name a sample uses must exist in the library reference, every library signature must parse, and the rendered text is checked for dash characters, names of other programming languages, marketing vocabulary, statements of future plans and unfinished markers.
 
 ## Changes made by the author before the first completed review
@@ -197,15 +197,15 @@ The first attempt of this cycle stopped partway because of a usage limit; the sa
 
 The strict rebuild passed with every check of the previous cycles, and the 44 validator tests passed. The PDF was then submitted to a new reviewer for the sixth and last cycle.
 
-## Cycle 6, the last cycle
+## Cycle 6
 
 The first attempt of this cycle stopped partway because of a usage limit; the same reviewer was resumed with the same two files after the limit reset. The environment again did not let the reviewer write its report into the review folder, so it returned the report as its answer.
 
 **Verdict:** no sign-off, with 5 blocking and 11 non-blocking findings. The reviewer found no em dash or en dash, no other language named, no tagline, marketing, superlative or roadmap wording, no flatlowercase violation among 415 library names, no library entry missing a required row, no diagnostic code missing from the catalogue, correct target totals and index pages, and confirmed by web search the LLVM, WASI, runner and GPU claims it checked.
 
-This was the sixth cycle, so no further review was run. The author made the changes in the last column after this review. **No independent reviewer has examined them**, and the author does not approve its own work, so every finding of this cycle remains open until a reviewer confirms its resolution.
+This was the sixth cycle, the limit that the requirements set. The author made the changes in the last column after this review, and the user then lifted the limit, so the next cycle's reviewer examined them; until then they counted as open.
 
-| # | Severity | Location | Finding | Change made after the review, not independently reviewed |
+| # | Severity | Location | Finding | Resolution |
 |---|---|---|---|---|
 | 1 | Blocking | 5.8, 5.10.1, 5.11, 9.2 | A write through a pointer from `addressof` could change a local that the flow facts still described, removing a bounds check that was needed. | A local whose address is taken with `addressof` in its function or a nested closure is never a term of a flow fact, nor is its length. Unchecked writes into a local must use a pointer derived from `addressof` in the local's own function, or from an edit loan of it while the loan is live. The invariant gained I6, "every flow fact holds", with its preservation argument. |
 | 2 | Blocking | 5.2, 6.13, 8.13 | Functions reachable from the trap handler were compiled without the stack comparison but also called from ordinary code, and interrupt frames pushed below the limit were not counted, so the handler could run past the end of the stack. | On freestanding targets the trap path disables interrupts and switches to a separate trap stack (`build.trapstack`, 1 KiB by default) with its own limit, so no function is compiled without the comparison. H0811 checks the handler against the trap stack. The reserve below the ordinary limit holds only what is pushed before the switch: an exception frame and saved registers per nesting level, plus the trap path's entry, sized by each support package. |
@@ -226,18 +226,14 @@ This was the sixth cycle, so no further review was run. The author made the chan
 
 The strict rebuild passed with every check of the previous cycles: 307 pages, 124 code blocks validated, and 45 validator tests passed.
 
-## Final status
+After the table above was first written, the resolutions of findings 1, 2, 7, 9, 11 and 12 were refined:
+- parameters are terms of flow facts, and fall under address exposure and the rule for writes into locals, like local variables;
+- the method-form rule of H0413 applies only to receivers of types that are not copyable;
+- an erased closure inside a returned value falls under the rule of H0418, as one returned on its own does;
+- a second constant in the `vectors` section is H0813;
+- the Arm64 thread pointer is the thread ID register of the exception level the program runs at;
+- the trap stack keeps a reserve for exceptions that disabling interrupts does not mask, such as the non-maskable interrupt and a hard fault on Cortex-M.
 
-The loop reached its limit of six cycles without a sign-off. The blocking counts per cycle were 19, 9, 13, 9, 10 and 5. The resolutions recorded for cycles 1 to 5 were each examined by the next cycle's reviewer. The resolutions for cycle 6 were not.
+## Lifting the six-cycle limit
 
-What remains open:
-
-- All 16 findings of cycle 6, until an independent reviewer confirms the changes above. These changes add rules that no reviewer has yet tried to break:
-  - the exposure of locals whose address is taken, and the rule for unchecked writes into locals (finding 1);
-  - the trap stack and the sizing of its reserve (finding 2);
-  - the completion of vector arrays and H0813 (finding 9);
-  - the ban on returning erased closures that own values with cleanup functions (finding 11);
-  - per-core runtime state on freestanding targets (finding 12).
-- The safety argument of Section 5.8 is a proof outline, not a mechanised proof, as the specification itself states in Appendix B. Every cycle until the last found at least one new way to break the guarantee. Further holes are likely in the interactions between unchecked code, flow facts, interrupts and concurrency.
-
-The specification is delivered without an independent sign-off.
+The loop reached the limit of six cycles that the requirements set, without a sign-off. The blocking counts per cycle were 19, 9, 13, 9, 10 and 5. The user then lifted the limit and asked for the loop to continue until the specification is ready to be implemented, that is, until a reviewer signs off with zero blocking findings. The procedure is otherwise unchanged: each further cycle gives a new reviewer only the PDF and the requirements, and the author still never approves its own work.

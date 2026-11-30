@@ -443,7 +443,7 @@ Every code that this specification assigns is listed below. Codes beginning with
 | `H0410` | A value moved in an earlier loop iteration and not assigned again. |
 | `H0411` | A move out of an element, or out of a field of a value whose type has a cleanup function. |
 | `H0412` | A loan of a field of a `packed` or `bits` structure. |
-| `H0413` | A missing `move` marker, including a named place used as the receiver of a function whose first parameter is in `take` mode. |
+| `H0413` | A missing `move` marker, including a named place of a type that is not copyable used as the receiver of a function whose first parameter is in `take` mode. |
 | `H0414` | A missing `edit` marker. |
 | `H0415` | A returned value or error not covered by the `from` clause, or a fresh value returned from a function that has one. |
 | `H0416` | A value that depends on a loan of a local, or on the loan of a parameter, stored into a place rooted in a parameter or a captured variable. |
@@ -471,7 +471,7 @@ Every code that this specification assigns is listed below. Codes beginning with
 | `H0810` | A direct call of a function with the `interrupt` or `ptxkernel` calling convention, a use of one as a value other than as the argument of `hardware.handler`, or an argument of `hardware.handler` that is not an interrupt function. |
 | `H0811` | A trap handler whose calls could need more stack than the trap stack, or that recurses or calls through a function value. |
 | `H0812` | A BPF program that recurses, calls through a function value, or could use more than 512 bytes of stack. |
-| `H0813` | A vector array longer than the part of the board's vector table that follows the entries of the start-up code. |
+| `H0813` | A vector array longer than the part of the board's vector table that follows the entries of the start-up code, or a second constant in the `vectors` section. |
 | `H0901` | A conformance that would need a function from a third module. |
 | `H1001` | A manifest or lockfile that is not valid TOML. |
 | `H1002` | An unknown manifest field. |
