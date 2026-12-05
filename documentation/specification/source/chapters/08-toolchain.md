@@ -404,7 +404,7 @@ Every code that this specification assigns is listed below. Codes beginning with
 | `H0203` | A name or module that is not visible from here. |
 | `H0204` | A cycle between packages. |
 | `H0205` | A duplicate declaration. |
-| `H0206` | A dependency name equal to a standard library module or the package's own name. |
+| `H0206` | A package name equal to a standard library module, or a dependency name equal to a standard library module or the package's own name. |
 | `H0207` | A module, function or type that is not available on the compilation target. |
 | `H0301` | A type mismatch, including a reinterpretation between types of different sizes or with fields hidden from the caller. |
 | `H0302` | A conversion `T(x)` that is not exact for every value. |
@@ -426,12 +426,14 @@ Every code that this specification assigns is listed below. Codes beginning with
 | `H0318` | A trap during compile-time evaluation. |
 | `H0320` | A structure or enumeration that contains itself by value. |
 | `H0321` | A module-level constant whose value depends on itself. |
-| `H0322` | A field type that the `bits` or `overlay` layout does not allow, including an overlay field type that contains a type parameter, or unused bits of a `bits` structure that are not declared. |
+| `H0322` | A field type that the `bits`, `overlay` or `packed` layout does not allow, including an overlay field type that contains a type parameter and a packed field with alignment above 1 whose type needs a cleanup function, or unused bits of a `bits` structure that are not declared. |
 | `H0323` | An entry function whose signature is not the one its target requires, or a trap handler whose signature differs from `function never name(diagnostics.trapinfo information)`. |
 | `H0324` | A parameter default that is not a compile-time constant, or a parameter with a default before one without. |
 | `H0325` | A function without a body outside an interface or a `foreign` declaration. |
 | `H0326` | A second `create` function for one type, or a call of `create` other than through a type call. |
 | `H0327` | `dynamic of I` or `editdynamic of I` for an interface that cannot be used dynamically. |
+| `H0328` | A function whose result type is not `nothing` and whose end is reachable, or a function whose result type is `never` that contains `return`. |
+| `H0329` | A deferred statement that leaves itself through `return`, `fail`, `try`, an exiting `else` fallback, or a `break` or `continue` of an outer loop. |
 | `H0401` | A read or move of a place that is empty because its value was moved. |
 | `H0402` | An access that conflicts with a live read loan. |
 | `H0403` | An access that conflicts with a live edit loan. |

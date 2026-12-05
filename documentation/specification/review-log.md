@@ -265,3 +265,33 @@ The environment did not let the reviewer write its report into the review folder
 | 17 | Non-blocking | 5.3 | The originality argument skipped the nearest conventional mechanisms. | The table now addresses parameter-passing modes and plain secondary stacks, and states what Huros adds. |
 
 Before resubmitting, the author traced the accepted parallel samples through the new R6 by hand. The trace showed that an unconditional exception for a root's own loan would be unsound when a call holds two disjoint editviews of one root, so the exception was narrowed to a call's only edit access. The strict rebuild passed: 312 pages, 128 code blocks validated, and 45 validator tests.
+
+## Cycle 8
+
+The reviewer stopped twice on usage limits, a five-hour limit and then a weekly one, and was resumed with the same two files each time a limit reset. The environment did not let it write its report into the review folder, so it returned the report as its answer.
+
+**Verdict:** no sign-off, with 5 blocking and 14 non-blocking findings. The reviewer found no em dash, no other language named, no forbidden wording, every diagnostic code used and defined, correct target totals, correct sample indentation and recomputed outputs, and confirmed every external claim it checked on the web.
+
+| # | Severity | Location | Finding | Resolution |
+|---|---|---|---|---|
+| 1 | Blocking | 3.2.1, 4.12, 5.11, 6.10 | Unchecked and foreign functions could be taken as function values and called from checked code, and functions with other calling conventions could be called through values with the wrong convention. | Using an unchecked function, an unchecked interface member or a foreign function as a value is an unchecked operation (H0801). Its obligation covers every call through the value, and it is listed in 5.11. Functions with another calling convention become values through a generated adapter with the `huros` convention. |
+| 2 | Blocking | 4.12, 5.6, 6.6, 7.4 | `from` clauses were lost through function values, function-type bounds and interface conformance, which allowed a use after free. | A call through a function value, or through a type parameter bounded by a function type, gives an anchored result the anchors of all arguments, the call's loans of them, the called value's anchors and the statement's region. Conformance requires `from` clauses to agree by parameter position. The library's iteration functions were checked against the rule. |
+| 3 | Blocking | 4.16 | The rule for dynamic interfaces admitted members whose result or associated types are unknown at a dynamic call. | Required functions may mention neither the conforming type outside the first parameter nor an associated type (H0327). No sample uses such an interface dynamically. |
+| 4 | Blocking | 3.3.5, 4.17, 7.4, 8.13 | No rule covered a path reaching the end of a function that has a result. | Reachability is defined by `return`, `fail`, expressions of type `never`, and `while true` without a leaving `break`; branches and unchecked blocks combine. A reachable end in a function with a result, or a `return` in a `never` function, is the new error H0328, computed by the first flow analysis. A scan confirmed that every sample function with a result ends every path. |
+| 5 | Blocking | 6.8 | The memory model promised interleaving behaviour that the weaker atomic orderings do not give. | The interleaving guarantee holds for race-free programs whose atomics are all `sequential`. Weaker orderings have exactly the behaviours of LLVM's model, with the store-buffering example stated. |
+| 6 | Non-blocking | 3.2.2, 3.4.2 | Type-argument defaults and inference conflicted in type calls. | Inference from arguments and the expected type comes first; defaults fill what remains. |
+| 7 | Non-blocking | 3.7 | `pragma checks allow` was undefined. | It cancels an enclosing `forbid` within its scope; the innermost pragma decides. |
+| 8 | Non-blocking | 6.7 | Configuration conditions named constants before name resolution. | Conditions contain only literals, `target` properties and the variants of their enumerations, and the resolver evaluates them first. |
+| 9 | Non-blocking | 3.2.6, 3.3.1 | Assignment to places of loan type was underspecified. | Loans are never rebound. Assigning to an edit loan writes the referent, and assigning to a read loan is H0409. Variables holding views and similar values are replaced. |
+| 10 | Non-blocking | A.3 | A statement starting with `function` was ambiguous. | Rule 12: it is always a function declaration. |
+| 11 | Non-blocking | 3.3.6 | Exits inside deferred statements were undefined. | Forbidden, with the new error H0329. |
+| 12 | Non-blocking | 1.7, 3.3.3 | The loop variable was described as always a read loan. | It has the item type of the subject's conformance. |
+| 13 | Non-blocking | 2.9.6, 3.4.3, 9.5, 9.11 | Two samples lacked output, the example convention was incomplete, and an example shadowed `order`. | Outputs were added, the convention for machine-dependent examples is stated, and the local was renamed. A scan found no other shadowing. |
+| 14 | Non-blocking | 9.11, B.2 | Atomics emulated by disabling interrupts were not atomic against non-maskable exceptions. | Emulated atomics in code reachable from such handlers are H0207, recorded in Appendix B. |
+| 15 | Non-blocking | 4.21.2 | Destroying packed fields that need cleanup required a forbidden loan. | Such fields with alignment above 1 are H0322. |
+| 16 | Non-blocking | 6.9 | A package could be named like a standard module. | H0206 covers `package.name`. |
+| 17 | Non-blocking | 6.8 | GPU kernels could not take scalar parameters. | Plain copyable values are allowed and copied to every thread. |
+| 18 | Non-blocking | 5.2, 5.7 | Foreign threads were assumed to have guard pages. | Assumption A2 now states it. |
+| 19 | Non-blocking | 5.11, 9.10 | `uninitialized.location` conflicted with the rule for writes into locals. | The rule covers only writes that change integer locals and the address or length of view-like locals, the only values flow facts describe. |
+
+The strict rebuild passed: 315 pages, 130 code blocks validated, and 45 validator tests.

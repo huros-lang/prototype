@@ -80,7 +80,7 @@ function T largest(view of T values) fails ParseError where T is ordered and cop
     return result
 ```
 
-A function declared `unchecked function` may be called only inside an `unchecked` block, because its caller must meet preconditions the compiler cannot check ([Section 5.11](#unchecked){.xref}). Its body is checked like any other body, so its own unchecked operations also need `unchecked` blocks.
+A function declared `unchecked function` may be called, or used as a function value, only inside an `unchecked` block, because its caller must meet preconditions the compiler cannot check ([Section 5.11](#unchecked){.xref}, [Section 4.12](#function-types){.xref}). Its body is checked like any other body, so its own unchecked operations also need `unchecked` blocks.
 
 A function without a body is allowed only as a required member of an interface and in a `foreign` declaration (`H0325`).
 
@@ -117,7 +117,7 @@ function Point origin()
     return Point(x = 0.0, y = 0.0)
 ```
 
-A structure is constructed with a **type call**: the type name followed by arguments that name each field. Fields with defaults may be omitted. A generic structure declares its type parameters with `of`, a single name or a parenthesized list. A parameter written with a type, as in `of (T, unsignedinteger capacity)`, is a compile-time value parameter. A parameter may have a default, as in `of (T, A = memory.heapallocator)`; a type written with fewer arguments than parameters uses the defaults of the trailing parameters.
+A structure is constructed with a **type call**: the type name followed by arguments that name each field. Fields with defaults may be omitted. A generic structure declares its type parameters with `of`, a single name or a parenthesized list. A parameter written with a type, as in `of (T, unsignedinteger capacity)`, is a compile-time value parameter. A parameter may have a default, as in `of (T, A = memory.heapallocator)`; a type written with fewer arguments than parameters uses the defaults of the trailing parameters. In a type call, omitted trailing arguments are first inferred from the call's arguments and the expected type, and the defaults apply only to those that remain undetermined ([Section 3.4.2](#calls){.xref}).
 
 ### Enumerations {#enumeration-declarations}
 
@@ -172,7 +172,7 @@ type Entry of V = tuple of (string, V)
 
 ### Constants and variables {#binding-declarations}
 
-`constant` declares a name that is never reassigned. `variable` declares a name that may be reassigned and edited. Either may give a type, an initializer, or both; a declaration without an initializer must give a type and is then subject to definite initialization ([Section 6.2](#initialization){.xref}). A tuple value may be split into names.
+`constant` declares a name that is never reassigned. `variable` declares a name that may be reassigned and edited. A loan is never rebound, so a `constant` of type `edit T` can still be assigned to: the assignment writes the referent ([Section 3.3.1](#assignment){.xref}). Either may give a type, an initializer, or both; a declaration without an initializer must give a type and is then subject to definite initialization ([Section 6.2](#initialization){.xref}). A tuple value may be split into names.
 
 ```huros-fragment
 constant integer32 limit = 64
@@ -202,7 +202,7 @@ foreign function integer systemwrite(integer32 descriptor, pointer of unsignedin
 
 ### Assignment and expression statements {#assignment}
 
-An assignment stores a value into a place: a variable, a field, an element, or the referent of an `edit` loan. Compound assignments `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=` and `>>=` apply the operator and store the result. Assignment is a statement and produces no value. (G3)
+An assignment stores a value into a place: a variable, a field, an element, or the referent of an `edit` loan. Loans are never rebound: assigning to a place whose type is `edit T`, whether a local, a parameter or a field, writes the referent, so `constant slot = edit numbers[1]` followed by `slot = 50` stores 50 into `numbers[1]`, and assigning to a place whose type is `read T` is error `H0409`, because it can neither write the referent nor rebind the loan. A view, editview, `string`, `dynamic` or function value held in a `variable` is replaced by assignment, which changes what the variable refers to and not the storage it referred to. Compound assignments `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=` and `>>=` apply the operator and store the result. Assignment is a statement and produces no value. (G3)
 
 An expression used as a statement must be a call, possibly under `try`, `must` or `else`. A call whose result is neither `nothing` nor used is error `H0307`; a call to a failable function whose failure is not handled is error `H0306`.
 
@@ -226,7 +226,7 @@ function describe(map of (string, integer) stock, string item)
 
 `while` repeats its block while a condition holds; it accepts binding conditions. `repeat` runs its block, then evaluates the condition after `until` and repeats while the condition is false. Names declared in the body of a `repeat` are visible in its `until` condition.
 
-`for` iterates over an iterable value ([Section 9.4](#standard-interfaces){.xref}). The loop variable is a read loan of each element. `for edit` makes it an edit loan, and iterating over `move` of a value consumes the value and binds each element by ownership; a temporary subject whose type is consumable but not iterable, such as a directory listing, is consumed in the same way. A parenthesized list of names splits tuple elements.
+`for` iterates over an iterable value ([Section 9.4](#standard-interfaces){.xref}). The loop variable has the item type of the subject's `iterable` conformance: a read loan of each element for arrays, views and lists, the value itself for ranges, a `string` for a splitter and a tuple for a map. `for edit` makes it the item of the `editable` conformance, an edit loan of each element, and iterating over `move` of a value consumes the value and binds each element by ownership; a temporary subject whose type is consumable but not iterable, such as a directory listing, is consumed in the same way. A parenthesized list of names splits tuple elements.
 
 ```huros
 from collections import map
@@ -279,9 +279,11 @@ function string label(integer code)
 
 `return` ends the function, with a value unless the result type is `nothing`. `fail` ends the function by reporting an error ([Section 6.3](#errors){.xref}). `break` and `continue` are described with loops.
 
+**Reaching the end of a function.** A path through a body ends at `return`, at `fail`, at a call or other expression of type `never`, such as `trap(message)`, or at a loop that never completes, which is a `while` whose condition is the literal `true` and whose body has no `break` that leaves it. An `if` with an `else`, or a `match`, ends every path through it when each of its branches does, and an `unchecked` block when its body does; an `if` without an `else` never does. In a function whose result type is not `nothing`, the end of the body must be unreachable, so every path ends in one of these ways; in a function whose result type is `never`, in addition, no `return` may appear. A violation of either rule is error `H0328`. A function whose result type is inferred and whose end is reachable has the result type `nothing`, so none of its `return` statements may carry a value ([Section 4.17](#inference){.xref}).
+
 ### Defer {#defer}
 
-`defer` schedules a statement, or an indented block, to run when control leaves the enclosing block by any path: falling off the end, `return`, `break`, `continue`, `fail` or `try`. Deferred statements run in the reverse order of their `defer` statements, before the block's local values are destroyed. They do not run when the program traps. A deferred statement is checked as if it were written at every point where it runs, so it cannot use a value that has been moved by then.
+`defer` schedules a statement, or an indented block, to run when control leaves the enclosing block by any path: falling off the end, `return`, `break`, `continue`, `fail` or `try`. Deferred statements run in the reverse order of their `defer` statements, before the block's local values are destroyed. A deferred statement may not leave itself: a `return`, `fail` or `try`, an `else` fallback that exits, or a `break` or `continue` of a loop outside the deferred statement, is error `H0329`, so running deferred statements never starts a second exit; loops inside a deferred statement may use `break` and `continue`. They do not run when the program traps. A deferred statement is checked as if it were written at every point where it runs, so it cannot use a value that has been moved by then.
 
 ```huros
 pragma linkname "close"
@@ -316,7 +318,7 @@ A call lists positional arguments, then named arguments of the form `name = valu
 
 A function named `length` whose only parameter is a read loan of a collection is called as a property, `c.length`, without parentheses, the same way as the length of arrays, views and strings; it is the only function called this way. A call of the form `x.f(arguments)` calls `f(x, arguments)`. The name `f` is looked up first among the functions of the module that declares the type of `x`, then among the names in scope. The receiver `x` is passed in the mode of the first parameter of `f` without a marker. When that parameter is in `take` mode, `x` is a named place and its type is not copyable, the call would move `x` without a visible marker, so the method form is error `H0413` and the call is written `f(move x, arguments)`; a temporary receiver is moved as any temporary is. This, a temporary passed to an `edit` parameter ([Section 3.4.3](#access-markers){.xref}), and the place operands of `assembly` ([Section 6.12](#hardware){.xref}) are the only places where a mode is not written. (G3)
 
-A **[type call]{.ix}** constructs a value: `Point(x = 1.0, y = 2.0)` builds a structure, and a type whose module declares an exported function named `create` returning that type is constructed by that function, as in `list of integer (memory.heap)`. Trailing type arguments that are omitted are inferred from the arguments.
+A **[type call]{.ix}** constructs a value: `Point(x = 1.0, y = 2.0)` builds a structure, and a type whose module declares an exported function named `create` returning that type is constructed by that function, as in `list of integer (memory.heap)`. Trailing type arguments that are omitted are inferred from the arguments and the expected type; defaults apply only to those that remain undetermined, so `list of integer (read arena)` is a list whose allocator type is `read memory.arena`.
 
 ### Access markers {#access-markers}
 
@@ -341,6 +343,11 @@ function main()
     constant slot = edit numbers[1]
     slot = 50
     print("{numbers[1]}")
+```
+
+```output
+hello
+50
 ```
 
 ### Error and absence operators {#error-operators}
@@ -399,7 +406,7 @@ A pragma argument is a name, a type name, a literal or one of the reserved words
 | Pragma | Scope | Arguments | Effect |
 |---|---|---|---|
 | `module` | module | a module-capable pragma (`checks`, `floatingpoint`) and its arguments | Applies the pragma to every declaration of the module. |
-| `checks` | module, function, block | `forbid` or `allow`, then optional kinds: `bounds`, `overflow`, `division`, `shift`, `slice`, `region`, `stack`, `must` | `forbid` makes every residual run-time check of the listed kinds in scope a compile-time error `H0701`; with no kinds listed, it applies to all eight. `stack` covers the entry comparison of [Section 5.2](#safety-boundary){.xref}, and `must` covers every `must` in scope. No code generation change. |
+| `checks` | module, function, block | `forbid` or `allow`, then optional kinds: `bounds`, `overflow`, `division`, `shift`, `slice`, `region`, `stack`, `must` | `forbid` makes every residual run-time check of the listed kinds in scope a compile-time error `H0701`; with no kinds listed, it applies to all eight. `allow` cancels an enclosing `forbid` for the listed kinds, or all eight, within its own scope; the innermost pragma for a kind decides, a block's over its function's and a function's over its module's. `stack` covers the entry comparison of [Section 5.2](#safety-boundary){.xref}, and `must` covers every `must` in scope. No code generation change. |
 | `floatingpoint` | module, function, block | `strict` (default) or `relaxed` | `relaxed` permits reassociation, contraction to fused multiply-add, reciprocal approximation, approximate library functions and ignoring the sign of zero. It never permits assuming that values are not NaN or infinite. |
 | `inline` | function | `always`, `never` or `hint` | Requests or forbids inlining; `always` is an error if inlining is impossible (recursion, address taken). |
 | `cold` | function | none | Marks the function rarely executed; branches to calls of it are laid out as unlikely. |

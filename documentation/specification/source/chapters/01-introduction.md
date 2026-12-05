@@ -154,4 +154,4 @@ function main()
 total 16
 ```
 
-The array `numbers` is passed as a view without copying. The loop variable is a read loan of each element. If the addition overflowed, the program would stop with trap `T0002` at that addition instead of producing a wrapped value.
+The array `numbers` is passed as a view without copying. The loop variable is a read loan of each element of the view. If the addition overflowed, the program would stop with trap `T0002` at that addition instead of producing a wrapped value.

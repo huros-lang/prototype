@@ -176,7 +176,7 @@ Each module below lists its types, its constants and its functions. A type entry
 - **complexity** in time, with n the number of elements involved;
 - **allocation**: whether and through which allocator the function allocates, and whether its result is placed in the caller's result region;
 - **safety**: the loans the function holds and any obligation on the caller;
-- a runnable **example**. An example is the body of `main` in a module that imports the documented module. When it also uses other modules, its label names them, and the module imports them as well. Its expected output follows it.
+- a runnable **example**. An example is the body of `main` in a module that imports the documented module. When it also uses other modules, its label names them, and the module imports them as well. Its expected output follows it. An example without an output prints nothing, or prints what depends on the machine that runs it, such as whether a GPU, a processor feature or a particular system is present; `huros test` then checks only that it compiles and runs without a trap.
 
 Functions declared `unchecked function` list their obligations under safety, and may be called only from unchecked code ([Section 5.11](#unchecked){.xref}).
 

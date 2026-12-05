@@ -231,6 +231,10 @@ if separator == ","
     print("comma")
 ```
 
+```output
+comma
+```
+
 ## Operators and punctuation {#operator-tokens}
 
 The symbol tokens are the operators and the four kinds of brackets and separators. Every other piece of syntax is a word. (G3)
