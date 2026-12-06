@@ -12,7 +12,7 @@ terms:
   - term: block
     definition: The lines that follow a block header and are indented exactly four spaces more than it.
   - term: checked program
-    definition: A program none of whose packages, apart from the standard library, contains an unchecked block, an unchecked function or an assumption pragma.
+    definition: A program none of whose packages, apart from the standard library, contains an unchecked block, an unchecked function, an assumption pragma or a foreign declaration.
   - term: closure
     definition: A nested or anonymous function value together with the variables it captures.
   - term: configuration condition

@@ -233,7 +233,7 @@ functions:
       source
       huros
   - name: consume
-    signature: export function directorylisting consume(take directorylisting listing)
+    signature: export function directorylisting consume(take directorylisting listing) from listing
     semantics: "The iteration functions of `directorylisting`, which make it `consumable` with items `outcome of (directoryentry, io.error)`: `consume` returns the listing itself as the remainder, and `nextowned` reads the next entry, or returns `none` after the last one."
     related:
       - name: nextowned

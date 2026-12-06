@@ -29,7 +29,7 @@ types:
     semantics: The elements of a consumed list that have not been taken yet, with the list's buffer. Destroying it destroys the remaining elements and releases the buffer.
   pool:
     declaration: export structure pool of (T, A = memory.heapallocator) where A is memory.allocator
-    semantics: Storage for values addressed by handles. A removed slot is reused, and its generation number is increased so that old handles no longer find it.
+    semantics: Storage for values addressed by handles. A removed slot is reused, and its generation number, a 64-bit counter, is increased so that old handles no longer find it; a slot whose generation reaches the largest value is retired and never reused, so a generation never repeats.
   handle:
     declaration: export structure handle of T
     semantics: A copyable index and generation into a `pool`. It does not keep the value alive and carries no anchor, so it can be stored anywhere, including inside the pooled values, which is how graphs are built.

@@ -433,3 +433,25 @@ The reviewer stopped once on a usage limit and was resumed with the same two fil
 | 19 | Non-blocking | 1.5, 9.1 | Gaps in the hosted modules and the UTF-8 tradeoff were unstated. | 9.1 names what is reached through foreign declarations, and 1.5 records the UTF-8 tradeoff. |
 
 The strict rebuild passed: 328 pages, 161 code blocks validated, and 46 validator tests.
+
+## Cycle 14
+
+The reviewer stopped once on a usage limit and was resumed with the same two files after the limit reset. The environment did not let it write its report into the review folder, so it returned the report as its answer.
+
+**Verdict:** no sign-off, with 3 blocking and 8 non-blocking findings. The reviewer found no em dash, no forbidden content, a target matrix that matches the supplied one apart from the documented corrections, correct totals, every diagnostic code defined and used, correct line and column numbers in the worked examples, and confirmed every external claim it checked.
+
+| # | Severity | Location | Finding | Resolution |
+|---|---|---|---|---|
+| 1 | Blocking | 5.6, 6.6, 9.4 | A function without a `from` clause satisfied a requirement with one, so generic code could keep a fresh value past its owner. | `from` clauses must agree in both directions: a requirement with a clause needs a conforming function with one, and a requirement without a clause needs a function without one (H0308). A script checked every library conformance, and `filesystem.consume` gained `from listing`. A rejected worked example with its accepted version was added. |
+| 2 | Blocking | 6.13, 9.17 | A trap handler could re-enable interrupts, letting maskable interrupts overflow the trap stack's reserve, and the position of the trap-stack limit was stated two ways. | H0811 rejects a handler whose calls can reach `enableinterrupts` or `restoreinterrupts`, and the limit lies a reserve above the trap stack's real end. |
+| 3 | Blocking | 4.3 | Type checking was said to depend on the address width in only two ways. | Every width-dependent check is listed: literals, compile-time values and `staticassert`, reinterpretation sizes, padding and plainness, and types computed from sizes. |
+| 4 | Non-blocking | Glossary | "checked program" omitted foreign declarations. | Aligned with 1.2. |
+| 5 | Non-blocking | 3.4.3, 8.13 | The receiver exemption from the `edit` marker was not stated where the marker is required. | Stated in 3.4.3 and in H0414. |
+| 6 | Non-blocking | 1.5 | Two conflict rows described the winning goal's protection instead of how the lower goal is served. | Both rows name the winner and the service to the lower goal. |
+| 7 | Non-blocking | 6.5 | Recursion of nested functions was unspecified. | A nested function is in scope only after its declaration and not in its own body, so nested functions are not recursive. A scan found no sample that relied on it. |
+| 8 | Non-blocking | 9.6 | Pool generations could wrap. | 64-bit, and a slot at the largest generation is retired. |
+| 9 | Non-blocking | 5.6, 5.11 | A user container holding T behind untyped pointers derived wrong properties. | Its unchecked code must add a component that mentions T, an obligation stated in 5.11. |
+| 10 | Non-blocking | 9.16 | `unescape` was unspecified for invalid escapes and lone surrogates. | Both become U+FFFD. |
+| 11 | Non-blocking | 5.11, 8.5, 8.9 | The audit report had no canonical format, so audit hashes could differ between compilers. | The report's byte format and the `audit` hash are defined exactly. |
+
+The strict rebuild passed: 332 pages, 165 code blocks validated, and 46 validator tests.

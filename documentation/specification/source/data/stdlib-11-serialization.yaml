@@ -75,7 +75,7 @@ functions:
       8080
   - name: unescape
     signature: export function string unescape(string raw)
-    semantics: Decodes the escape sequences of a `key` or `text` payload, which the reader has already validated.
+    semantics: Decodes the escape sequences of a `key` or `text` payload, which the reader has already validated. An escape that is not valid, and a `\u` escape that is a lone surrogate, which the JSON grammar admits, become U+FFFD, so the result is always valid UTF-8; the reader itself reports invalid escapes but accepts lone surrogates.
     errors: none
     complexity: linear
     allocation: the result region

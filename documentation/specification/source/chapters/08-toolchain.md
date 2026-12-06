@@ -131,7 +131,7 @@ huros test --target thumbv7em-none-eabihf --profile small
 | Report | Contents |
 |---|---|
 | `checks` | Every residual run-time check: location, kind (`bounds`, `overflow`, `division`, `shift`, `slice`, `region`, `stack` or `must`) and the fact that would have discharged it. |
-| `unchecked` | Every unchecked block, unchecked function, foreign declaration and assumption pragma in the package and its dependencies: package, version, file, line, reason or `safety` text, and a SHA-256 hash of each construct. The hash of the whole report for one dependency is the value used by the `audit` field ([Section 8.9](#dependencies){.xref}). |
+| `unchecked` | Every unchecked block, unchecked function, foreign declaration and assumption pragma in the package and its dependencies, and every replaced linker script or start-up code. The report is UTF-8 text with one line per item, ordered by package, file path and line. A line gives, separated by tab characters, the package, its version, the file path relative to the package root, the line number, the kind of item, the SHA-256 hash of the bytes of the module's source file in lowercase hexadecimal, and the reason or `safety` text with each line feed written as `\n`. The `audit` value of a dependency is the SHA-256 hash of that dependency's lines, each ended by one line feed ([Section 8.9](#dependencies){.xref}). |
 | `layout` | The size, alignment and field offsets of every type, for each target compiled. |
 | `timings` | Time spent in each compiler phase. |
 
@@ -449,7 +449,7 @@ Every code that this specification assigns is listed below. Codes beginning with
 | `H0411` | A move out of an element, or out of a field of a value whose type has a cleanup function. |
 | `H0412` | A loan of a field of a `packed` or `bits` structure. |
 | `H0413` | A missing `move` marker, including a named place of a type that is not copyable used as the receiver of a function whose first parameter is in `take` mode. |
-| `H0414` | A missing `edit` marker. |
+| `H0414` | A missing `edit` marker, other than for the receiver of a method call. |
 | `H0415` | A returned value or error not covered by the `from` clause, or a fresh value returned from a function that has one. |
 | `H0416` | A value that depends on a loan of a local, or on the loan of a parameter, stored into a place rooted in a parameter or a captured variable. |
 | `H0417` | A module-level variable of an anchored type. |
@@ -474,7 +474,7 @@ Every code that this specification assigns is listed below. Codes beginning with
 | `H0808` | A freestanding program without a trap handler on a target whose program model requires one. |
 | `H0809` | A kernel parameter of a type that kernels do not accept, or kernel code that recurses or calls through a function value. |
 | `H0810` | A direct call of a function with the `interrupt` or `ptxkernel` calling convention, a use of one as a value other than as the argument of `hardware.handler`, or an argument of `hardware.handler` that is not an interrupt function. |
-| `H0811` | A trap handler whose calls could need more stack than the trap stack, or that recurses or calls through a function value. |
+| `H0811` | A trap handler whose calls could need more stack than the trap stack, that recurses or calls through a function value, or whose calls can reach `hardware.enableinterrupts` or `hardware.restoreinterrupts`. |
 | `H0812` | A BPF program that recurses, calls through a function value, or could use more than 512 bytes of stack. |
 | `H0813` | A vector array longer than the part of the board's vector table that follows the entries of the start-up code, or a second constant in the `vectors` section. |
 | `H0901` | A conformance that would need a function from a third module. |

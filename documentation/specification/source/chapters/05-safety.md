@@ -297,6 +297,8 @@ The following operations are allowed only in an **[unchecked]{.ix}** context, wh
 
 **Writes into locals.** The flow facts of [Section 5.10.1](#flow-facts){.xref} describe locals, so every unchecked write that changes a local variable or parameter of an integer type, or the address or length of a view, editview or `string` held in one, through a pointer or through a view made from one, uses a pointer derived in one of two ways: from `addressof` of it in the function that declares it or in a closure nested in that function, which keeps it out of the facts; or from an edit loan of it while that loan is live, which has already removed its facts. This is part of the obligation of every operation in the table that writes.
 
+**Values held behind untyped pointers.** The derived properties of a type follow its components ([Section 4.17](#generics){.xref}). Unchecked code that stores values of a type parameter T behind a pointer whose type does not mention T, such as `pointer of unsignedinteger8`, must therefore also give the type a component whose type mentions T, such as a field of type `pointer of T`, so that the type is anchored, copyable, sendable and shareable only as T allows; this is part of its obligation. The library's types obtain their properties the same way, together with the `pragma assume` declarations that [Section 6.8](#concurrency){.xref} lists.
+
 Some declaration pragmas are **unchecked assertions** rather than operations: `pragma assume`, `pragma stackcheck off`, and, on a function, variable or constant defined in Huros, `pragma linkname`, `pragma linkage weak` and `pragma section`. The last three can make a definition replace another symbol at link time, such as a routine of the system library, or place data where the loader treats it specially, so their obligation is that the symbol, its linkage and its section are what the rest of the program and the system expect. They are audited like unchecked blocks: the audit report lists them, and `build.unchecked = "deny"` rejects them. On a `foreign` declaration, `pragma linkname` only names the foreign symbol and is not an assertion.
 
 Reinterpreting the bits of a value is checked when both types are **[plain]{.ix}** where the call is written, which includes that every field of both is visible there ([Section 4.17](#generics){.xref}). The plain types are the integer types of 8, 16, 32, 64 and 128 bits, `integer` and `unsignedinteger`; the floating-point types; vectors and arrays of plain types; structures with the `bits` layout whose fields are integers and booleans; and other structures whose fields are plain and whose layout has no padding bytes. An integer of any other width is not plain, because the bits of its storage beyond its width must agree with its value ([Section 4.2](#primitive-types){.xref}). The visibility condition keeps checked code from forging a value of a type whose private fields carry an invariant that the type's module relies on. It applies wherever checked code turns bytes into values of a plain type: the field types of an `overlay` structure must be fully visible in the module that declares it (`H0322`), and the element type of a `gpu` buffer must be fully visible where the buffer is allocated, uploaded or downloaded (`H0301`). Generic code meets the condition only through the bound `T is plain`, which every instantiation checks at its own site, and the sizes of the two types of a reinterpretation are compared at each instantiation (`H0301`), so a generic function cannot forge a value that its caller could not. Every bit pattern of a plain type is a valid value and every byte of it is initialized, so `memory.reinterpret of (unsignedinteger32, float32) (1.5)` is checked code. Every other reinterpretation uses the unchecked function `memory.uncheckedreinterpret`, whose obligation is that every byte the result uses comes from an initialized byte of the source and that the result is a valid value of its type, including the loan rules for any storage it refers to ([Section 9.10](#library-memory){.xref}).
@@ -304,7 +306,7 @@ Reinterpreting the bits of a value is checked when both types are **[plain]{.ix}
 **Audit surface.** Every unchecked construct is visible to tools:
 
 - each `unchecked` block states its reason as a string literal, and an `unchecked function` must document its preconditions with a `safety` field (`H0806`);
-- `huros check --report unchecked` lists every unchecked block, unchecked function, foreign declaration and assumption pragma in the package and its dependencies, and every linker script or start-up code that replaces the support package's (`build.linkerscript`, `build.startup = "none"`), since the memory map and start-up code are part of what the guarantee rests on. It gives the package, file, line, reason and a content hash of each. The hash covers the whole module that contains the construct, because a reason may depend on any of the module's code, such as a comparison just before the block or the functions that maintain an invariant of private fields;
+- `huros check --report unchecked` lists every unchecked block, unchecked function, foreign declaration and assumption pragma in the package and its dependencies, and every linker script or start-up code that replaces the support package's (`build.linkerscript`, `build.startup = "none"`), since the memory map and start-up code are part of what the guarantee rests on. It gives the package, file, line and reason of each, and the SHA-256 hash of the source of the module that contains it, in the format that [Section 8.5](#tool-check){.xref} defines. The hash covers the whole module that contains the construct, because a reason may depend on any of the module's code, such as a comparison just before the block or the functions that maintain an invariant of private fields;
 - the manifest field `build.unchecked = "deny"` makes every unchecked construct in the package an error (`H0802`);
 - a dependency entry may set `unchecked = "deny"`, which fails the build if the dependency contains unchecked code, or `audit = "sha256:..."`, which fails the build with `H0807` if the dependency's unchecked report no longer matches the recorded hash, so a changed unchecked block in a dependency is never accepted without review.
 
@@ -956,6 +958,63 @@ function main()
 
 ```output
 kept
+```
+
+### A conforming function without the requirement's clause {#example-conformance-from}
+
+Generic code places the result of a call through an interface by the requirement's `from` clause, so a function that satisfies the requirement must have a clause as well, and cannot return a fresh value ([Section 6.6](#generic-semantics){.xref}).
+
+```huros-reject
+interface namer of T
+    function string name(T value, string source) from source
+
+structure Thing
+    integer id
+
+function string name(Thing value, string source)
+    return "{source} {value.id}"
+
+function show(T value) where T is namer
+    print(name(value, "thing"))
+
+function main()
+    show(Thing(id = 7))
+```
+
+```diagnostic
+error H0308 in namer.huros at line 14, column 10
+  Thing does not satisfy namer, so it cannot be given for T
+
+   2 |     function string name(T value, string source) from source
+     |                                                  ^^^^^^^^^^^ the requirement's clause
+   7 | function string name(Thing value, string source)
+     |                 ^^^^ this function has none, so it may return a fresh value
+  14 |     show(Thing(id = 7))
+     |          ^^^^^^^^^^^^^ Thing is given for T, which must satisfy namer
+
+  why: generic code would place a fresh result as if it came from source
+  help: give name the clause from source, or drop the clause from the requirement
+```
+
+```huros
+interface namer of T
+    function string name(T value, string source) from source
+
+structure Thing
+    integer id
+
+function string name(Thing value, string source) from source
+    return source
+
+function show(T value) where T is namer
+    print(name(value, "thing"))
+
+function main()
+    show(Thing(id = 7))
+```
+
+```output
+thing
 ```
 
 ### Keeping a loan of a parameter {#example-parameter-loan}
