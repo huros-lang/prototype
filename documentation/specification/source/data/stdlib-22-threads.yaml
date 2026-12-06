@@ -11,7 +11,7 @@ types:
     semantics: A thread started by `spawn`. `wait` returns the thread's result and `detach` lets it run on; a handle destroyed without either waits for the thread to finish and destroys its result.
   group:
     declaration: export structure group
-    semantics: The set of tasks of one `scope` call.
+    semantics: The set of tasks of one `scope` call. It is always anchored, because it keeps tasks of any type, so it gains the anchors of every task started in it ([Section 5.6](#anchors){.xref}).
 functions:
   - name: join
     signature: export function join(take F first, take G second) where F is take function () and sendable, G is take function () and sendable

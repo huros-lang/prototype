@@ -35,10 +35,10 @@ types:
     semantics: A meeting point for a fixed number of threads.
   sender:
     declaration: export structure sender of (T, A = memory.heapallocator) where T is sendable and unanchored, A is memory.allocator
-    semantics: The sending end of a bounded channel; it can be shared by several threads. Values sent must be `unanchored`, because the receiving end may outlive the sender's locals.
+    semantics: The sending end of a bounded channel; it can be shared by several threads when T and A are sendable, since the endpoint destroyed last releases the buffer through A. Values sent must be `unanchored`, because the receiving end may outlive the sender's locals.
   receiver:
     declaration: export structure receiver of (T, A = memory.heapallocator) where T is sendable and unanchored, A is memory.allocator
-    semantics: The receiving end of a bounded channel.
+    semantics: The receiving end of a bounded channel, sendable and shareable when T and A are sendable.
   closed:
     declaration: export structure closed
     semantics: The other end of a channel has been destroyed or closed.

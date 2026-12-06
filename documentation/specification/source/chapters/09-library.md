@@ -203,13 +203,13 @@ export interface iterable of C
 export interface editable of C
     type item
     type position
-    function position beginedit(C collection)
+    function position beginedit(edit C collection)
     function optional of item nextedit(edit C collection, edit position state) from collection
 
 export interface consumable of C
     type item
     type remainder
-    function remainder consume(take C collection)
+    function remainder consume(take C collection) from collection
     function optional of item nextowned(edit remainder rest)
 
 export interface addable of T
@@ -261,6 +261,29 @@ function main()
 ```
 
 A `for` loop over a subject of type `Collection` uses `iterable` (`for x in c`), `editable` (`for edit x in c`) or `consumable` (`for x in move c`). The loop holds a read loan, an edit loan or ownership of the subject for its whole duration, which is what rejects iterator invalidation ([Section 5.12](#example-iterator){.xref}). Because `next` returns items derived from the collection rather than from the position, the items of a read iteration may be kept for as long as the collection is held.
+
+```huros
+import collections
+import memory
+
+function main()
+    variable numbers = collections.list of integer (memory.heap)
+    numbers.append(1)
+    numbers.append(2)
+    for edit number in numbers
+        number *= 10
+    for number in numbers
+        print("{number}")
+    for number in move numbers
+        print("{number + 1}")
+```
+
+```output
+10
+20
+11
+21
+```
 
 **Closed interfaces.** The following interfaces have no functions, so structural conformance cannot apply to them: each is satisfied exactly by the types listed, a program cannot add a type to one, and each gives generic code the operations listed. `atomicvalue`, `vectorelement` and `registervalue` are declared in their modules; the others are prelude interfaces.
 

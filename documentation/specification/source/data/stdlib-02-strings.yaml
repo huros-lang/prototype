@@ -1,7 +1,7 @@
 name: strings
 layer: freestanding
 availability: every target
-depends: [memory, unicode]
+depends: [memory, unicode, hashing]
 summary: Owned text, searching, splitting, trimming, number parsing and conversion between bytes and text.
 description: |
   `string` is a prelude type: an immutable view of UTF-8 text ([Section 4.4](#text-types){.xref}). This module adds `text`, an owned and growable string with an allocator, and operations on `string` values. Functions that build new text return a fresh `string` in the caller's result region; they never allocate on the heap. Functions that return part of their argument declare `from` and allocate nothing. Byte offsets are used throughout; an offset that is not on a character boundary traps with `T0011`.
@@ -112,6 +112,33 @@ functions:
       print("{message.length}")
     output: |
       4
+  - name: equals
+    signature: export function boolean equals(read text of A first, read text of A second) where A is memory.allocator
+    semantics: "The conformances of `text`, which give the same results as those of `string` for the text a value holds, so `text` is `equatable`, `ordered`, `printable` and `hashing.hashable`."
+    related:
+      - name: compare
+        signature: export function order compare(read text of A first, read text of A second) where A is memory.allocator
+      - name: format
+        signature: export function format(read text of A value, edit formatter output) where A is memory.allocator
+      - name: feed
+        signature: export function feed(read text of A value, edit hashing.hasher state) where A is memory.allocator
+    errors: none
+    complexity: linear in the length of the shorter text for `equals` and `compare`, and of the text for `format` and `feed`
+    allocation: none
+    safety: none
+    imports: [memory, hashing]
+    example: |
+      variable first = strings.text(memory.heap)
+      first.append("apple")
+      variable second = strings.text(memory.heap)
+      second.append("banana")
+      print("{first.equals(second)} {first.compare(second) == order.less} {first}")
+      variable state = hashing.hasher(hashing.fixedkey)
+      first.feed(edit state)
+      print("{state.finish() == hashing.hashvalue("apple", hashing.fixedkey)}")
+    output: |
+      false true apple
+      true
   - name: clone
     signature: export function text of A clone(string source, take A allocator) from allocator fails A.failure where A is memory.allocator
     semantics: New text with the same contents as `source`, stored through `allocator`. A `text` place is coerced to `string`, so `message.clone(memory.heap)` copies a text.

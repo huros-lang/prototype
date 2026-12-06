@@ -53,7 +53,7 @@ Huros obtains the guarantee with no garbage collector, no reference counts and n
 
 ## Places, ownership and moves {#ownership}
 
-A **[place]{.ix}** is a location that holds a value: a local variable or parameter, a field of a place, a tuple element of a place, an element of an array, view or editview place, or the referent of a loan. Every value stored in a place is **owned** by that place, and every value has exactly one owner at a time.
+A **[place]{.ix}** is a location that holds a value: a local variable or parameter, a field of a place, a tuple element of a place, an element of an array, view or editview place, or the referent of a loan. The element of an editview, and the referent of a loan, that a temporary holds is a place as well, so `readings.editelements()[0] = 8` assigns an element through the temporary editview, which lives until the end of the statement. Every value stored in a place is **owned** by that place, and every value has exactly one owner at a time.
 
 Assignment, initialization and argument passing either **copy** or **move** a value. A value of a copyable type ([Section 4.6](#structure-types){.xref}) is copied. A value of any other type is moved, which leaves the source place **empty**. Moving out of a named place is written `move place`; a `return` statement and a temporary need no marker. Omitting a required marker is error `H0413`. Reading an empty place is error `H0401`. A value can be moved only out of a place the function owns: a local, a `take` parameter, a variable a closure captured by ownership, or a field or tuple element of one of these. A place reached through a loan, which includes every `read` and `edit` parameter and every variable captured by a loan, or through a view or an editview, belongs to someone else, so moving out of it is error `H0421`. A value may also not be moved out of an element of an array or view, or out of anything inside an element, since that would leave a hole the type cannot describe, nor out of a field of a value whose type has a cleanup function, since the cleanup function would see an incomplete value (`H0411`). `swap`, `replace` and `optional.takevalue` exchange values in these places instead. Moving out of a field of any other structure leaves the structure partially empty: it cannot be used as a whole until the field is assigned again, and only its remaining fields are destroyed.
 
@@ -93,13 +93,13 @@ An **[anchor]{.ix}** is something a value depends on for its validity. Every val
 - a string literal, a module-level constant and a function declared at module level have only the **static** anchor, which is always valid;
 - a value created in a result region has the anchor of that region ([Section 5.7](#result-regions){.xref}).
 
-A type whose values can have anchors other than static is an **anchored** type: loans, views, editviews, `string`, `dynamic` values, function values, a `pointer of T` whose T is anchored, and every type with an anchored component. Every library type that stores values of a type argument, directly or behind pointers or system handles, is anchored exactly when one of its type arguments is anchored, so `collections.list of string` is anchored and `collections.list of integer` is not. All other types are **unanchored**.
+A type whose values can have anchors other than static is an **anchored** type: loans, views, editviews, `string`, `dynamic` values, function values, a `pointer of T` whose T is anchored, and every type with an anchored component. Every library type that stores values of a type argument, directly or behind pointers or system handles, is anchored exactly when one of its type arguments is anchored, so `collections.list of string` is anchored and `collections.list of integer` is not. `threads.group` stores tasks of any type and is always anchored: `start` passes the group in `edit` mode, so the group gains the anchors of each task it keeps (rule R6), and a task that holds a loan of a local cannot be started in a group that outlives that local (`H0416`). All other types are **unanchored**.
 
 The anchors of a value keep it valid: as long as a value is live, every loan in its anchor set is live, and so every place it depends on stays unmodified (for read loans) or unaccessed (for edit loans) and is not destroyed. A value that would be used after one of its anchors ends is rejected at the point of the conflicting action, such as destroying the place (`H0405`) or editing it (`H0402`).
 
 **The `from` clause.** A function whose result type is anchored states where the result comes from.
 
-- `from p` means the result may refer into the argument for parameter p, or to anything the argument refers to. At a call, the result's anchor set is the argument's own anchor set, together with the call's loan of the argument when the argument is passed by a loan ([Section 5.5](#loans){.xref}).
+- `from p` means the result may refer into the argument for parameter p, or to anything the argument refers to. At a call, the result's anchor set is the argument's own anchor set, together with the call's loan of the argument when the argument is passed by a loan ([Section 5.5](#loans){.xref}). It never covers a loan of the callee's own storage for p: a parameter that received its argument by a copy, such as a `string`, a view or a read loan, or that received an exclusive value, is a local of the callee, so `function read string pin(string s) from s` returning `read s` is error `H0407`.
 - `from p.f` names a field of a parameter that holds a view or a read loan. The result may refer to what that field refers to, but not into the parameter itself. At a call, the result's anchor set is the anchor set of the argument, without the loan of the argument. Because the call's loan is dropped, the field must give no mutable access: its type is a `string`, a view, a read loan, a `dynamic` value, an erased function value, or a structure, tuple or optional of these. For a field that holds an editview, an edit loan or any other exclusive value, `from p` is written instead, so the result keeps the call's loan of the argument (`H0420`).
 - Several sources are separated by commas, and the result's anchor set is their union.
 - When p is a `take` parameter, `from p` means that the result may contain the value of p or parts of it, as a constructor that stores its argument does, and the result's anchor set is the anchor set of that value. A view into p's own storage is still a loan of a local of the function and is rejected (`H0407`).
@@ -156,7 +156,7 @@ A value created in the condition of a `while` or the `until` condition of a `rep
 
 A region value may not reach a place that has among its roots a parameter, a captured variable, or a local declared outside the innermost loop body in which the value was created (`H0408`). Parameters and captured variables outlive the storage, which is released when the function returns; and without the loop rule, each iteration would leave its storage behind until the loop ended.
 
-**Release.** When control enters a block or statement that allocates in the region, the top is recorded as its mark. When a block is left, its deferred statements run first, and only then is its region storage released, so a deferred statement may use fresh values that the block owns; storage that a deferred statement allocates belongs to that statement and is released when it ends. When control leaves it, the top is reset to that mark, which releases everything allocated during it, with two exceptions. Along a path that returns a fresh value from the function, nothing is released, and the caller releases the storage. A block or statement that contains an allocation belonging to an enclosing block releases nothing; its storage, including temporaries allocated before the value that outlives it, is released when the owner is left. Because the loop rule allows no loop between such an allocation and its owner, the storage kept this way is bounded by the code between them. A function does not move its result to compact the region, so storage that a function allocated before its result is released by the caller together with the result.
+**Release.** When control enters a block or statement that allocates in the region, the top is recorded as its mark. When a block is left, its deferred statements run first, and only then is its region storage released, so a deferred statement may use fresh values that the block owns; storage that a deferred statement allocates belongs to that statement and is released when it ends. When control leaves it, the top is reset to that mark, which releases everything allocated during it, with two exceptions. Along a path that returns a fresh value from the function, nothing is released, and the caller releases the storage. A block or statement that contains an allocation belonging to an enclosing block releases nothing; its storage, including temporaries allocated before the value that outlives it, is released when the owner is left. Because the loop rule allows no loop between such an allocation and its owner, the storage kept this way is bounded by the code between them in each activation of a function; a recursive function that returns fresh values keeps them for every active call, so its kept storage grows with the depth of recursion, which the region's limit bounds with trap `T0005`. A function does not move its result to compact the region, so storage that a function allocated before its result is released by the caller together with the result.
 
 <!-- generate: region-diagram -->
 
@@ -187,8 +187,8 @@ Liveness is computed backward over the graph and the other components forward, t
 | R4 Lend for reading | The place is full and no live edit loan overlaps it. | `H0403` |
 | R5 Lend for editing | The place is full and mutable, and no live loan overlaps it. | `H0402`, `H0403`, `H0409` |
 | R6 Call | Arguments satisfy R3, R4 or R5 for their modes; no two arguments overlap if either is in `edit` mode, and no edit loan of the call overlaps a loan held by another argument's value. The result's anchors are those given in [Section 5.6](#anchors){.xref}. The edited places of the call are the places passed in `edit` mode or re-lent and every place that an argument value of any mode, or the callee, can edit through an edit loan it holds, directly or inside another value, which includes every variable that a closure among them captures for editing. Every root of each edited place gains the anchors of every argument value and of the callee, except an edit loan of the root, or of a part of it, that is the call's only edit access to the root, and except when the root's type is unanchored. Nothing needs to be recorded for places with interior mutability, whose contents are unanchored ([Section 5.6](#anchors){.xref}). | `H0404` |
-| R7 Return | With a `from` clause, the returned value's anchors are static or covered by the clause; without one, they are static, the caller's region, or the contents of parameters whose types contain a type parameter that occurs in the result type. They never include a loan of a local, including a `take` parameter and a variable that a closure captured by ownership, nor the loan of a parameter that the clause does not name. | `H0407`, `H0415` |
-| R8 Store | Storing a value into a place, and adding anchors to it by R6, adds the anchors to the anchor set of every root of the place. When a root is a parameter or a variable captured by a loan, the anchors may not include a loan of a local or the loan of a parameter, because the place outlives both; a variable that a closure captured by ownership counts as a local of the closure. | `H0416` |
+| R7 Return | With a `from` clause, the returned value's anchors are static or covered by the clause; without one, they are static, the caller's region, or the contents of parameters whose types contain a type parameter that occurs in the result type. They never include a loan of a local, including the storage of any parameter, whatever its mode and however it received its argument, and a variable that a closure captured by ownership, nor the loan of a parameter that the clause does not name, which is the loan the caller made of its argument. | `H0407`, `H0415` |
+| R8 Store | Storing a value into a place, and adding anchors to it by R6, adds the anchors to the anchor set of every root of the place. When a root is a parameter or a variable captured by a loan, the anchors may not include a loan of a local or the loan of a parameter, because the place outlives both; the storage of a parameter and a variable that a closure captured by ownership count as locals. | `H0416` |
 | R9 Destroy | When a place is destroyed, no live loan overlaps it. | `H0405` |
 | R10 Region | Every root of a place whose anchor set contains a region anchor is a local declared inside the owner of that region value, and the owner lies within the innermost loop body around the allocation. | `H0408` |
 | R11 Thread boundary | A value passed to a parameter bounded by `sendable`, `shareable` or `unanchored` satisfies the bound ([Section 6.8](#concurrency){.xref}). | `H0601`, `H0602`, `H0603` |
@@ -783,6 +783,107 @@ function main()
 
 ```output
 kept
+```
+
+### Passing an exclusive value to generic code {#example-generic-exclusive}
+
+A generic body passes a value of a type parameter in `read` mode by a copy or a read loan, so it may pass the same value twice. An exclusive value cannot be given for such a type parameter ([Section 6.6](#generic-semantics){.xref}).
+
+```huros-reject
+import memory
+
+enumeration Slot
+    boxed(memory.box of integer content)
+    empty
+
+function confuse(editview of Slot first, editview of Slot second)
+    match first[0]
+        case boxed(content)
+            second[0] = Slot.empty
+            print("{content.contents()}")
+        else
+            pass
+
+function twice(T value, F action) where T is type, F is function (T, T)
+    action(value, value)
+
+function main()
+    variable slots = [Slot.boxed(memory.box of integer (memory.heap, 7)), Slot.empty]
+    constant (front, back) = slots.editsplitat(1)
+    twice(move front, confuse)
+```
+
+```diagnostic
+error H0301 in twice.huros at line 21, column 11
+  an editview cannot be given for T, the type of read-mode parameters of twice
+
+  15 | function twice(T value, F action) where T is type, F is function (T, T)
+     |                ^ T is passed without a mode, by a copy or a read loan
+  21 |     twice(move front, confuse)
+     |           ^^^^^^^^^^ front is an editview of Slot, an exclusive value
+
+  why: twice may pass value twice, which would give confuse two editviews of one element
+  help: bound T by copyable, or call confuse directly with two disjoint editviews
+```
+
+```huros
+function twice(T value, F action) where T is copyable, F is function (T, T)
+    action(value, value)
+
+function show(integer first, integer second)
+    print("{first + second}")
+
+function main()
+    twice(21, show)
+```
+
+```output
+42
+```
+
+### A task that outlives a local of its starter {#example-group-local}
+
+`threads.group` keeps the tasks started in it until the `scope` call ends, so it gains the anchors of each task, and a task that reads a local of the function that started it is rejected ([Section 5.6](#anchors){.xref}).
+
+```huros-reject
+import threads
+
+function main()
+    function work(edit threads.group tasks)
+        variable local = 5
+        function reader()
+            print("{local}")
+        tasks.start(move reader)
+    threads.scope(move work)
+```
+
+```diagnostic
+error H0416 in tasks.huros at line 8, column 21
+  reader reads local, which ends when work returns, but tasks keeps reader longer
+
+   5 |         variable local = 5
+     |                  ^^^^^ declared in work
+   8 |         tasks.start(move reader)
+     |                     ^^^^^^^^^^^ stored into tasks, which outlives work's locals
+
+  why: threads.group is anchored, so a group gains the anchors of every task started in it
+  help: declare local before threads.scope, outside work
+```
+
+```huros
+import threads
+
+function main()
+    variable local = 5
+    function work(edit threads.group tasks)
+        function reader()
+            print("{local}")
+        tasks.start(move reader)
+    threads.scope(move work)
+```
+
+```output
+5
 ```
 
 ### Keeping a loan of a parameter {#example-parameter-loan}

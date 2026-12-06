@@ -63,6 +63,36 @@ functions:
       print("{state.finish() == state.finish()}")
     output: |
       true
+  - name: feed
+    signature: export function feed(integer value, edit hasher state)
+    semantics: "The conformances to `hashable` of the prelude's hashable types, which feed a value as the module description states: one function for each integer type, `boolean`, `character` and `string`, one for arrays of hashable elements, and, provided by the compiler in this module, one for each tuple type whose elements are hashable, feeding the elements in order. Floating-point types have none and are not hashable. A type declared elsewhere becomes hashable through its own `feed`, which usually calls these."
+    related:
+      - name: feed
+        signature: export function feed(unsignedinteger8 value, edit hasher state)
+      - name: feed
+        signature: export function feed(boolean value, edit hasher state)
+      - name: feed
+        signature: export function feed(character value, edit hasher state)
+      - name: feed
+        signature: export function feed(string value, edit hasher state)
+      - name: feed
+        signature: export function feed(array of (T, length) value, edit hasher state) where T is hashable, length is unsignedinteger
+    errors: none
+    complexity: linear in the number of bytes fed
+    allocation: none
+    safety: none
+    example: |
+      variable first = hashing.hasher(hashing.fixedkey)
+      hashing.feed(42, edit first)
+      hashing.feed(true, edit first)
+      hashing.feed("tag", edit first)
+      variable second = hashing.hasher(hashing.fixedkey)
+      hashing.feed(42, edit second)
+      hashing.feed(true, edit second)
+      hashing.feed("tag", edit second)
+      print("{first.finish() == second.finish()}")
+    output: |
+      true
   - name: hashvalue
     signature: export function unsignedinteger64 hashvalue(read T value, key seed) where T is hashable
     semantics: The hash of one value with the given key.

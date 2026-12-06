@@ -329,6 +329,7 @@ def layout_signature(signature: str, origin: str, expected_name: str | None = No
 OPERATOR_USES = {
     "add": [r"\+"], "subtract": [r" - "], "multiply": [r"\*"], "divide": [r" / "], "remainder": [r" % "],
     "negate": [r"-[a-z(]"], "equals": [r"==", r"!="], "compare": [r" < ", r" > ", r" <= ", r" >= "],
+    "format": [r"\{[a-z][a-z0-9.]*\}"],
 }
 
 

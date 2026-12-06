@@ -204,7 +204,7 @@ The complete list of implicit coercions follows. No other conversion happens wit
 4. An array, list or fixed list place, or an array literal, to a view of its contents; a text place to a `string` of its contents; and an editable array, list or fixed list place, written `edit place`, to an editview ([Section 3.4.3](#access-markers){.xref}). A text place is never coerced to an editview. A view of an array literal refers to a temporary that lives until the end of the statement.
 5. An `editview of T` to a `view of T`, and an `edit T` loan to a `read T` loan.
 6. A closure to its erased function type, a value whose type satisfies I to `dynamic of I`, and a `memory.box of (T, A)` whose T satisfies I to `memory.box of (dynamic of I, A)`.
-7. A loan of a copyable type to a copy of its referent where a value is needed.
+7. A loan of a copyable type to a copy of its referent where a value is needed, including an interpolation hole and an argument whose parameter type is a type parameter, where the copy is made before the bounds are checked, so `print("{value}")` with `value` an `edit integer` prints the integer.
 
 ## Arithmetic and overflow {#arithmetic}
 

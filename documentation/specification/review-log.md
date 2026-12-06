@@ -324,3 +324,26 @@ The reviewer stopped once on a usage limit and was resumed with the same two fil
 | 18 | Non-blocking | B.1 | Reproducibility across hosts was marked verified. | Marked assumed, with a fallback that compares unsigned outputs. |
 
 The strict rebuild passed: 319 pages, 142 code blocks validated, and 45 validator tests.
+
+## Cycle 10
+
+The reviewer stopped once on a usage limit and was resumed with the same two files after the limit reset. The environment did not let it write its report into the review folder, so it returned the report as its answer.
+
+**Verdict:** no sign-off, with 6 blocking and 6 non-blocking findings. The reviewer found no dash characters, no other language named, no forbidden wording, a target matrix that matches the supplied one apart from the documented corrections, every diagnostic code defined and used, correct caret columns in every worked example, every library name defined, and confirmed every dated external claim it checked.
+
+| # | Severity | Location | Finding | Resolution |
+|---|---|---|---|---|
+| 1 | Blocking | 4.17, 5.5, 6.5, 6.6, 7.5 | Generic code could pass one exclusive value to two read-mode parameters, because the passing convention of a type-parameter type depends on the type argument. | A type parameter that is the type of a read-mode parameter written without a mode, in a generic declaration or a function type of its bounds, does not accept an edit loan, editview or `editdynamic` type argument. An exclusive type does not satisfy an interface that takes the conforming type that way (H0301). A rejected worked example was added. Sequences are iterated directly, without the interfaces. |
+| 2 | Blocking | 5.6, 9.27 | `threads.group` was unanchored by derivation, so tasks holding loans of a starter's locals escaped. | `threads.group` is always anchored and gains the anchors of every task started in it, so such a task is H0416. A rejected worked example was added. |
+| 3 | Blocking | 5.6, R7, R8 | A loan of the callee's own copy of a parameter could be returned under `from p`. | Every parameter's own storage is a local of the callee, whatever its mode, and `from p` never covers it (H0407). |
+| 4 | Blocking | 6.8, 9.28 | Channel endpoints were sendable regardless of their allocator, which the last endpoint uses on its own thread. | Both endpoints are sendable and shareable only when `T` and `A` are, and the table states that its conditions cover all type arguments unless a row says otherwise. |
+| 5 | Blocking | 5.11, 6.2, 6.6 | An unchecked function could satisfy a checked requirement and be called implicitly by operators, interpolation, loops or hashing. | Requirements and conforming functions must agree on `unchecked` in both directions, and a cleanup function may not be unchecked (new error H0330). |
+| 6 | Blocking | 9.4, 9.6 | The `editable` and `consumable` interfaces did not match the library's conforming functions. | `beginedit` takes the collection in `edit` mode and `consume` has `from collection`. A script checked every library iteration signature, and a list sample with `for edit` and `for ... in move` was added. |
+| 7 | Non-blocking | 2.9.5, 4.18 | Holes and generic arguments of loan type relied on an unstated coercion. | Coercion 7 applies to holes and to arguments of type-parameter type before bounds are checked. |
+| 8 | Non-blocking | 5.4 | Elements reached through temporaries were not places. | They are, for the rest of the statement. |
+| 9 | Non-blocking | 5.7 | The bound on kept region storage ignored recursion. | Stated per activation, growing with recursion depth up to the region limit. |
+| 10 | Non-blocking | A.3 | An example named `memory.box` without its type argument. | `memory.layout`. |
+| 11 | Non-blocking | 9.7, 9.13 | The conformance functions of `text` and the built-in `feed` functions had no entries. | Entries with signatures, columns and runnable examples were added. |
+| 12 | Non-blocking | 9.21 | `target.os` and `target.hosted` were ambiguous for UEFI and system-less WebAssembly. | Defined for every system in the matrix. |
+
+The strict rebuild passed: 324 pages, 152 code blocks validated, and 45 validator tests.

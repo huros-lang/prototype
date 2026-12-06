@@ -406,7 +406,7 @@ Every code that this specification assigns is listed below. Codes beginning with
 | `H0205` | A duplicate declaration. |
 | `H0206` | A package name equal to a standard library module, or a dependency name equal to a standard library module or the package's own name. |
 | `H0207` | A module, function or type that is not available on the compilation target. |
-| `H0301` | A type mismatch, including a reinterpretation between types of different sizes or with fields hidden from the caller. |
+| `H0301` | A type mismatch, including a reinterpretation between types of different sizes or with fields hidden from the caller, and an exclusive type argument for a type parameter that is the type of a parameter in `read` mode written without a mode. |
 | `H0302` | A conversion `T(x)` that is not exact for every value. |
 | `H0303` | A function in a recursive cycle without a stated result type. |
 | `H0304` | An exported function, interface member or foreign function that returns a value without a stated result type, or an exported constant without a type. |
@@ -434,6 +434,7 @@ Every code that this specification assigns is listed below. Codes beginning with
 | `H0327` | `dynamic of I` or `editdynamic of I` for an interface that cannot be used dynamically. |
 | `H0328` | A function whose result type is not `nothing` and whose end is reachable, or a function whose result type is `never` that contains `return`. |
 | `H0329` | A deferred statement that leaves itself through `return`, `fail`, `try`, an exiting `else` fallback, or a `break` or `continue` of an outer loop. |
+| `H0330` | A cleanup function declared `unchecked function`. |
 | `H0401` | A read or move of a place that is empty because its value was moved. |
 | `H0402` | An access that conflicts with a live read loan. |
 | `H0403` | An access that conflicts with a live edit loan. |
