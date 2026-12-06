@@ -159,6 +159,7 @@ pattern           = "none" | "true" | "false"
                   | number-pattern [ ( "to" | "until" ) number-pattern ]
                   | qualified-name [ "(" pattern { "," pattern } ")" ]
                   | "(" pattern "," pattern { "," pattern } ")" ;
+                    (* the name _ inside parentheses is the wildcard of Section 3.6 *)
 number-pattern    = [ "-" ] integer-literal ;
 
 expression        = logical [ "else" fallback ] ;

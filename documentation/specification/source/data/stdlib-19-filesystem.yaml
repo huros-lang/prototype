@@ -16,7 +16,7 @@ types:
           writenew
           appendonly
           readwrite
-    semantics: How to open a file; `writenew` creates the file or truncates an existing one.
+    semantics: "How to open a file. `readonly` opens an existing file for reading. `writenew` creates the file, or truncates an existing one, for writing. `appendonly` opens the file for writing at its end, creating it when it is missing and never truncating it. `readwrite` opens an existing file for reading and writing without truncating it. `readonly` and `readwrite` fail with `notfound` when the file is missing."
   metadata:
     declaration: |
       export structure metadata

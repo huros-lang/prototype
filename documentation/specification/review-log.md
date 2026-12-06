@@ -295,3 +295,32 @@ The reviewer stopped twice on usage limits, a five-hour limit and then a weekly 
 | 19 | Non-blocking | 5.11, 9.10 | `uninitialized.location` conflicted with the rule for writes into locals. | The rule covers only writes that change integer locals and the address or length of view-like locals, the only values flow facts describe. |
 
 The strict rebuild passed: 315 pages, 130 code blocks validated, and 45 validator tests.
+
+## Cycle 9
+
+The reviewer stopped once on a usage limit and was resumed with the same two files after the limit reset. The environment did not let it write its report into the review folder, so it returned the report as its answer.
+
+**Verdict:** no sign-off, with 4 blocking and 14 non-blocking findings. The reviewer found no dash characters, no other language named, no forbidden wording, every diagnostic code defined, flatlowercase library names, a module dependency table that matches every signature, correct sample indentation, correct target totals, and confirmed every external claim it checked on the web.
+
+| # | Severity | Location | Finding | Resolution |
+|---|---|---|---|---|
+| 1 | Blocking | 5.6, 5.8, 6.5 | A closure could store a loan of a variable it captured by ownership into an outer place, then be destroyed, leaving a use after free. | A variable captured by ownership counts as a local of the closure for R7, R8 and R10, so no loan of it leaves the closure (H0416, H0407). A rejected worked example with its accepted version was added. |
+| 2 | Blocking | 3.4.3, 4.8, 4.18 | A text place could be coerced to an editview of its bytes, letting checked code write invalid UTF-8. | Text coerces only to `string`; editviews come only from arrays, lists and fixed lists, and text bytes change only through the `strings` functions. A scan found no sample that relied on the old coercion. |
+| 3 | Blocking | 9.8 | The `unicode` module declared a type and a function both named `graphemes`. | The type is `graphemeclusters`. A scan of every module found no other name declared twice. |
+| 4 | Blocking | 9.2, 9.3, 9.4 | Builtins, prelude members and type properties lacked runnable examples and safety notes. | The builtin and type-property tables gained Safety columns, and type properties gained failure modes. Sentences give allocation, safety and compile-time availability for sequence and pointer members. Four runnable programs with outputs exercise every builtin, sequence member, pointer member and type property, which a script confirmed. |
+| 5 | Non-blocking | 4.6, 5.6, 6.8, 7.5 | Interior mutability had three definitions. | One definition in 5.6 includes the shared owners and states that `hardware.register` has none; the other sections refer to it. |
+| 6 | Non-blocking | 4.8, 4.18 | Fixed lists were missing from the coercion list. | Added. |
+| 7 | Non-blocking | 3.6, A.2 | Patterns had no wildcard and repeated bindings were unspecified. | `_` inside parentheses binds nothing and may repeat; other names bind at most once (H0205). |
+| 8 | Non-blocking | 3.3.6, 5.7 | The order of deferred statements and region release was unspecified. | Deferred statements run first, and storage they allocate belongs to them. |
+| 9 | Non-blocking | 8.4 | Documentation examples that print could not run on freestanding targets. | Only examples labelled for the freestanding harness run there; the others run on hosted targets. |
+| 10 | Non-blocking | 9.24 | Creation and truncation by each open mode were unspecified. | Stated for all four modes. |
+| 11 | Non-blocking | 9.28 | One condition used with two mutexes was undefined. | The first wait records the mutex, and a wait with another traps with T0007. |
+| 12 | Non-blocking | 7.11, 9.26 | Capturing arguments and environment at start-up implied an unaccounted allocation. | The start-up glue only records where they are; `process` converts them on first use and documents that allocation. |
+| 13 | Non-blocking | 2.6 | The table of rejected keyword candidates described the syntax by what it lacks. | Removed, with its generator and data; the keyword table records the starting inventory and the added words. |
+| 14 | Non-blocking | 4.21.2 | The layout was claimed identical across compilers even with enumeration fields. | Qualified by the field types' sizes, with the one exception named. |
+| 15 | Non-blocking | 8.10 | Two target naming rules contradicted identifiers in the matrix. | Freestanding Thumb targets omit the vendor, and the simulator is the default x86-64 Apple mobile environment. |
+| 16 | Non-blocking | 8.7, 8.11 | Vendor folder names were undefined for tags, branches, commits and local dependencies. | Defined for every selection kind; local dependencies are not copied. |
+| 17 | Non-blocking | 9.1 | The core layer was said never to allocate. | It never allocates on the heap or through an allocator; region use is named. |
+| 18 | Non-blocking | B.1 | Reproducibility across hosts was marked verified. | Marked assumed, with a fallback that compares unsigned outputs. |
+
+The strict rebuild passed: 319 pages, 142 code blocks validated, and 45 validator tests.

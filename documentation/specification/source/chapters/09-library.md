@@ -4,7 +4,7 @@
 
 The library has three layers. Each module belongs to one layer and may depend only on modules of its own layer or of a lower layer. A program that imports a module its target does not provide is rejected with error `H0207`, so a freestanding build never fails at link time because of a missing operating system. (G4, G6)
 
-- **Core** is always present. It contains the prelude and the compile-time `target` module, both of which every module can use without an import. It uses no operating system and never allocates; the exceptions are `print` and `printerror`, which exist only on hosted targets.
+- **Core** is always present. It contains the prelude and the compile-time `target` module, both of which every module can use without an import. It uses no operating system and never allocates on the heap or through an allocator; the exceptions are `print` and `printerror`, which exist only on hosted targets. Interpolation and `regionview` place fresh values in the result region ([Section 5.7](#result-regions){.xref}), which is not an allocator.
 - **Freestanding** modules need only memory and the processor. They are available on every target, including firmware, kernels, UEFI applications, GPU kernels and WebAssembly without a system interface. Functions in them that need an operating system, such as the heap allocator, say so in their entries.
 - **Hosted** modules need an operating system: files, sockets, processes, threads, clocks and standard streams. They are available on every hosted target ([Section 8.8](#target-names){.xref}); on WebAssembly with WASI they are available to the extent the WASI version provides the underlying interfaces, and the remaining functions report `io.error.unsupported`.
 
@@ -36,7 +36,7 @@ The **prelude** declares the composite type constructors (`view`, `editview`, `a
 | `address` | property `unsignedinteger address` of pointers | the address as an integer | none | constant |
 | `takevalue` | `function optional of T takevalue(edit optional of T place)` | the value, leaving `none` in the place | none | constant |
 
-`contains` has the signature of `find` with result type `boolean`, and `last` that of `first`.
+`contains` has the signature of `find` with result type `boolean`, and `last` that of `first`. None of these members allocates; all are checked code, so none has safety notes; and all except `start` and `address` can be evaluated at compile time.
 
 **Operations on pointers.** A `pointer of T` has the following prelude members. All of them except `address` are unchecked, with the obligations of [Section 5.11](#unchecked){.xref}; none allocates, none can be evaluated at compile time, and each costs one instruction or a few.
 
@@ -49,12 +49,134 @@ The **prelude** declares the composite type constructors (`view`, `editview`, `a
 | `offset` | `unchecked function pointer of T offset(pointer of T place, integer count) where T is type` | the address `count` elements of T further, which may be negative | the result lies within the same allocation, or one element past its end |
 | `fromaddress` | `unchecked function pointer of T fromaddress(unsignedinteger value) where T is type`, called as `pointer of T.fromaddress(value)` | the pointer with that address | `value` is not zero, and is aligned for T when the pointer is used |
 
+**Examples of the prelude.** The first program uses the builtins that check, stop or evaluate at compile time; the branches that would call `trap` and `unreachable` do not run.
+
+```huros
+function main()
+    constant unsignedinteger8 top = 255
+    print("{wrapping(top + 1)} {saturating(top + 1)} {checked(top + 1) is none}")
+    staticassert(unsignedinteger8.bits == 8, "a byte has eight bits")
+    assert(top > 0, "top is positive")
+    debugassert(top == 255)
+    printerror("a note on standard error")
+    constant limit = compiletime(unsignedinteger32.maximum / 2)
+    print("{limit}")
+    if top < 10
+        trap("top is too small")
+    match top % 2
+        case 0
+            print("even")
+        case 1
+            print("odd")
+        else
+            unreachable()
+```
+
+```output
+0 255 true
+2147483647
+odd
+```
+
+The second program uses the value builtins and the members of sequences and optionals.
+
+```huros
+function main()
+    variable numbers = [5, 3, 9, 1]
+    print("{minimum(numbers[0], numbers[1])} {maximum(numbers[2], numbers[3])}")
+    variable left = 1
+    variable right = 2
+    swap(edit left, edit right)
+    constant old = replace(edit numbers[1], 4)
+    print("{left} {right} {old}")
+    numbers.sortelements()
+    print("{numbers[0]} {numbers[3]}")
+    print("{numbers.contains(9)} {numbers.find(5) else 99}")
+    if constant head = numbers.first()
+        print("first {head}")
+    if constant tail = numbers.last()
+        print("last {tail}")
+    constant copy = regionview(4, 0)
+    copy.copyfrom(numbers)
+    print("{copy[2]}")
+    copy.fill(7)
+    print("{copy[2]} {numbers[2]}")
+    variable optional of integer slot = 8
+    if constant taken = slot.takevalue()
+        print("{taken} {slot is none}")
+```
+
+```output
+3 9
+2 1 3
+1 9
+true 2
+first 1
+last 9
+5
+7 5
+8 true
+```
+
+The third program uses the unchecked members of pointers and views, each under a stated reason.
+
+```huros
+function main()
+    variable integer cell = 5
+    constant numbers = [10, 20, 30]
+    constant view of integer all = numbers
+    constant place = addressof(cell)
+    unchecked "place is the address of cell, a live local; all has three elements"
+        place.store(6)
+        print("{place.load()}")
+        place.volatilestore(7)
+        print("{place.volatileload()}")
+        print("{uncheckedelement(all, 2)}")
+        constant tail = view of integer.fromparts(all.start.offset(1), 2)
+        print("{tail.length} {tail[1]}")
+    print("{cell}")
+```
+
+```output
+6
+7
+30
+2 30
+7
+```
+
 
 ## Type properties {#type-properties}
 
-A type followed by a member name gives a property of the type. All of them are evaluated at compile time except the conversion functions, whose arguments may be run-time values.
+A type followed by a member name gives a property of the type. All of them are evaluated at compile time except the conversion functions, whose arguments may be run-time values and which cost a few instructions, and the two unchecked constructors, which cost nothing beyond building the value. None of them allocates.
 
 <!-- generate: type-property-table -->
+
+```huros
+structure Pair
+    unsignedinteger8 tag
+    unsignedinteger32 value
+
+function main()
+    print("{Pair.size} {Pair.alignment} {Pair.offset(value)}")
+    print("{integer16.bits} {integer8.minimum} {unsignedinteger16.maximum}")
+    print("{Pair.name} {integer32.name}")
+    constant clamped = unsignedinteger8.saturate(300)
+    constant rounded = integer.nearest(2.5)
+    constant low = unsignedinteger8.truncate(260)
+    print("{clamped} {rounded} {low}")
+    print("{unsignedinteger8.convert(300) is none}")
+```
+
+```output
+8 4 0
+16 -128 65535
+Pair integer32
+255 2 4
+true
+```
+
+`Pair` uses the Huros layout, which places `value` first because its alignment is larger, so `value` is at offset 0, `tag` at offset 4, and the size, 5, is rounded up to the alignment, 4.
 
 ## Standard interfaces {#standard-interfaces}
 

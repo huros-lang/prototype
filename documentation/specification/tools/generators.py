@@ -61,9 +61,6 @@ def keyword_table(data: dict) -> str:
     return raw(table(["Keyword", "Category", "Decision", "Justification"], rows, "keywords", "Keywords"))
 
 
-def rejected_keyword_table(data: dict) -> str:
-    rows = [[f"<code>{entry['word']}</code>", inline(entry["justification"])] for entry in data["keywords"]["rejected"]]
-    return raw(table(["Candidate", "Reason it is not a keyword"], rows, "rejected", "Rejected keyword candidates"))
 
 
 def alias_table(data: dict) -> str:
@@ -85,16 +82,24 @@ def builtins_table(data: dict) -> str:
             inline(entry["failure"]),
             inline(entry["complexity"]),
             inline(entry["compiletime"]),
+            inline(entry["safety"]),
         ])
-    return raw(table(["Signature", "Semantics", "Allocation", "Failure modes", "Cost", "Compile time"], rows, "builtins", "Builtin functions and forms"))
+    return raw(table(["Signature", "Semantics", "Allocation", "Failure modes", "Cost", "Compile time", "Safety"], rows, "builtins", "Builtin functions and forms"))
 
 
 def type_property_table(data: dict) -> str:
     rows = [
-        [f"<code>{html.escape(entry['form'])}</code>", inline(entry["applies"]), inline(entry["result"]), inline(entry["semantics"])]
+        [
+            f"<code>{html.escape(entry['form'])}</code>",
+            inline(entry["applies"]),
+            inline(entry["result"]),
+            inline(entry["semantics"]),
+            inline(entry["failure"]),
+            inline(entry["safety"]),
+        ]
         for entry in data["builtins"]["properties"]
     ]
-    return raw(table(["Form", "Applies to", "Result", "Semantics"], rows, "properties", "Type properties"))
+    return raw(table(["Form", "Applies to", "Result", "Semantics", "Failure modes", "Safety"], rows, "properties", "Type properties"))
 
 
 # Standard library
@@ -522,7 +527,6 @@ def status_summary(data: dict) -> str:
 
 PRODUCERS = {
     "keyword-table": keyword_table,
-    "rejected-keyword-table": rejected_keyword_table,
     "alias-table": alias_table,
     "builtins-table": builtins_table,
     "type-property-table": type_property_table,

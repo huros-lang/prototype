@@ -48,8 +48,8 @@ types:
           compatibilitycomposed
           compatibilitydecomposed
     semantics: The four normalization forms, NFC, NFD, NFKC and NFKD.
-  graphemes:
-    declaration: export structure graphemes
+  graphemeclusters:
+    declaration: export structure graphemeclusters
     semantics: An iterable over the extended grapheme clusters of a string, through `begin` and `next`; each item is a `string` view.
 functions:
   - name: version
@@ -153,7 +153,7 @@ functions:
     output: |
       2
   - name: graphemes
-    signature: export function graphemes graphemes(string value) from value
+    signature: export function graphemeclusters graphemes(string value) from value
     semantics: The extended grapheme clusters of the text, in order.
     errors: none
     complexity: linear over the iteration
@@ -178,11 +178,11 @@ functions:
     output: |
       4
   - name: begin
-    signature: export function unsignedinteger begin(read graphemes clusters)
-    semantics: "The iteration functions of `graphemes`, which make it `iterable` with items `string`, one extended grapheme cluster each."
+    signature: export function unsignedinteger begin(read graphemeclusters clusters)
+    semantics: "The iteration functions of `graphemeclusters`, which make it `iterable` with items `string`, one extended grapheme cluster each."
     related:
       - name: next
-        signature: export function optional of string next(read graphemes clusters, edit unsignedinteger position) from clusters
+        signature: export function optional of string next(read graphemeclusters clusters, edit unsignedinteger position) from clusters
     errors: none
     complexity: linear in the length of the cluster returned
     allocation: none

@@ -136,9 +136,9 @@ Because `nexttoken` declares `from state.source`, each word depends on `text` an
 
 **Anchors that flow into edited places.** A function may store a value it receives into a place it edits, as `list.append` does. A call can edit a place in more ways than through an `edit` argument: a closure moved into it can edit the variables it captured for editing, and a structure moved into it can edit through the edit loans it holds. Rule R6 therefore collects the **edited places** of a call: the places passed in `edit` mode or re-lent, and every place that an argument value of any mode, or the callee, can edit through an edit loan it holds, directly or inside a structure, tuple, optional, editview, `editdynamic` value or closure. Every root of every edited place gains the anchor sets of all argument values and of the callee, with two exceptions that lose nothing. A root does not gain an edit loan of itself, or of a part of itself, that is the call's only edit access to the root, such as the loan by which a closure captured it: a value holding that loan could be stored into the root only through a second edit path to it. When a call has several edit paths into one root, such as two disjoint editviews made by `editsplitat`, the root gains them all. A root whose type is unanchored gains nothing, because no value of its type can depend on a loan. This is conservative and needs no annotation; [Section 5.12](#example-moved-edit){.xref} shows a program it rejects.
 
-**Interior mutability.** A type has **interior mutability** when it contains `memory.cell` or one of the atomic and synchronization types of the `atomics` and `sync` modules; these are the only values that can change through a read loan, and the compiler recognizes them structurally. Every one of these types requires its contents to be `unanchored`, and so do the types through which several owners or endpoints share one value (`memory.shared`, `memory.atomicshared` and the channel endpoints of `sync`). A value stored through a read loan therefore never depends on storage other than static storage, whichever closure, field or loan the store goes through, so no anchors flow through read loans and none need to be tracked. A program that needs to keep loans or views in mutable shared state keeps them in a place it edits instead.
+**Interior mutability.** A type has **interior mutability** when it contains `memory.cell`, one of the atomic and synchronization types of the `atomics` and `sync` modules, or a shared owner, `memory.shared` or `memory.atomicshared`, whose reference count changes when it is cloned through a read loan; these are the only values that can change through a read loan, and the compiler recognizes them structurally. This is the one definition that the rest of the specification uses, for copyability ([Section 4.6](#structure-types){.xref}), module-level constants (`H0314`) and the marking of read-loan parameters ([Section 7.5](#backend){.xref}). `hardware.register` does not have interior mutability: it changes only through edit loans, and it is not copyable for its own reason. Every one of these types requires its contents to be `unanchored`, and so do the types through which several owners or endpoints share one value (`memory.shared`, `memory.atomicshared` and the channel endpoints of `sync`). A value stored through a read loan therefore never depends on storage other than static storage, whichever closure, field or loan the store goes through, so no anchors flow through read loans and none need to be tracked. A program that needs to keep loans or views in mutable shared state keeps them in a place it edits instead.
 
-Inside a function, a place rooted in a parameter or a captured variable outlives the function's locals, the loans the call made of its parameters and the region storage the function allocates. A value that depends on a loan of a local or on the loan of a parameter therefore cannot be stored there (`H0416`), and neither can a fresh value (`H0408`). Checked code never assigns a module-level variable, and the type of every module-level variable is unanchored ([Section 3.2.6](#binding-declarations){.xref}); a value given to a thread that may outlive its creator must be `unanchored` as well ([Section 6.8](#concurrency){.xref}). (G2, G3)
+Inside a function, a place rooted in a parameter or a captured variable outlives the function's locals, the loans the call made of its parameters and the region storage the function allocates. A value that depends on a loan of a local or on the loan of a parameter therefore cannot be stored there (`H0416`), and neither can a fresh value (`H0408`). Inside a closure, a variable that the closure captured by ownership, through its `take` clause, is part of the closure's state and is destroyed with it, so for this rule, for returns (R7) and for regions (R10) it counts as a local of the closure: a loan of it, or of a part of it, cannot leave the closure ([Section 5.12](#example-owned-capture){.xref}). Checked code never assigns a module-level variable, and the type of every module-level variable is unanchored ([Section 3.2.6](#binding-declarations){.xref}); a value given to a thread that may outlive its creator must be `unanchored` as well ([Section 6.8](#concurrency){.xref}). (G2, G3)
 
 ## Result regions {#result-regions}
 
@@ -156,7 +156,7 @@ A value created in the condition of a `while` or the `until` condition of a `rep
 
 A region value may not reach a place that has among its roots a parameter, a captured variable, or a local declared outside the innermost loop body in which the value was created (`H0408`). Parameters and captured variables outlive the storage, which is released when the function returns; and without the loop rule, each iteration would leave its storage behind until the loop ended.
 
-**Release.** When control enters a block or statement that allocates in the region, the top is recorded as its mark. When control leaves it, the top is reset to that mark, which releases everything allocated during it, with two exceptions. Along a path that returns a fresh value from the function, nothing is released, and the caller releases the storage. A block or statement that contains an allocation belonging to an enclosing block releases nothing; its storage, including temporaries allocated before the value that outlives it, is released when the owner is left. Because the loop rule allows no loop between such an allocation and its owner, the storage kept this way is bounded by the code between them. A function does not move its result to compact the region, so storage that a function allocated before its result is released by the caller together with the result.
+**Release.** When control enters a block or statement that allocates in the region, the top is recorded as its mark. When a block is left, its deferred statements run first, and only then is its region storage released, so a deferred statement may use fresh values that the block owns; storage that a deferred statement allocates belongs to that statement and is released when it ends. When control leaves it, the top is reset to that mark, which releases everything allocated during it, with two exceptions. Along a path that returns a fresh value from the function, nothing is released, and the caller releases the storage. A block or statement that contains an allocation belonging to an enclosing block releases nothing; its storage, including temporaries allocated before the value that outlives it, is released when the owner is left. Because the loop rule allows no loop between such an allocation and its owner, the storage kept this way is bounded by the code between them. A function does not move its result to compact the region, so storage that a function allocated before its result is released by the caller together with the result.
 
 <!-- generate: region-diagram -->
 
@@ -187,8 +187,8 @@ Liveness is computed backward over the graph and the other components forward, t
 | R4 Lend for reading | The place is full and no live edit loan overlaps it. | `H0403` |
 | R5 Lend for editing | The place is full and mutable, and no live loan overlaps it. | `H0402`, `H0403`, `H0409` |
 | R6 Call | Arguments satisfy R3, R4 or R5 for their modes; no two arguments overlap if either is in `edit` mode, and no edit loan of the call overlaps a loan held by another argument's value. The result's anchors are those given in [Section 5.6](#anchors){.xref}. The edited places of the call are the places passed in `edit` mode or re-lent and every place that an argument value of any mode, or the callee, can edit through an edit loan it holds, directly or inside another value, which includes every variable that a closure among them captures for editing. Every root of each edited place gains the anchors of every argument value and of the callee, except an edit loan of the root, or of a part of it, that is the call's only edit access to the root, and except when the root's type is unanchored. Nothing needs to be recorded for places with interior mutability, whose contents are unanchored ([Section 5.6](#anchors){.xref}). | `H0404` |
-| R7 Return | With a `from` clause, the returned value's anchors are static or covered by the clause; without one, they are static, the caller's region, or the contents of parameters whose types contain a type parameter that occurs in the result type. They never include a loan of a local, including a `take` parameter, nor the loan of a parameter that the clause does not name. | `H0407`, `H0415` |
-| R8 Store | Storing a value into a place, and adding anchors to it by R6, adds the anchors to the anchor set of every root of the place. When a root is a parameter or a captured variable, the anchors may not include a loan of a local or the loan of a parameter, because the place outlives both. | `H0416` |
+| R7 Return | With a `from` clause, the returned value's anchors are static or covered by the clause; without one, they are static, the caller's region, or the contents of parameters whose types contain a type parameter that occurs in the result type. They never include a loan of a local, including a `take` parameter and a variable that a closure captured by ownership, nor the loan of a parameter that the clause does not name. | `H0407`, `H0415` |
+| R8 Store | Storing a value into a place, and adding anchors to it by R6, adds the anchors to the anchor set of every root of the place. When a root is a parameter or a variable captured by a loan, the anchors may not include a loan of a local or the loan of a parameter, because the place outlives both; a variable that a closure captured by ownership counts as a local of the closure. | `H0416` |
 | R9 Destroy | When a place is destroyed, no live loan overlaps it. | `H0405` |
 | R10 Region | Every root of a place whose anchor set contains a region anchor is a local declared inside the owner of that region value, and the owner lies within the innermost loop body around the allocation. | `H0408` |
 | R11 Thread boundary | A value passed to a parameter bounded by `sendable`, `shareable` or `unanchored` satisfies the bound ([Section 6.8](#concurrency){.xref}). | `H0601`, `H0602`, `H0603` |
@@ -698,6 +698,67 @@ error H0405 in holder.huros at line 17, column 9
 
   why: holder is an edited place of the call, so it gains the anchors of every argument
   help: declare owned before holder, in the same block, so that it lives longer
+```
+
+```huros
+import memory
+import threads
+from strings import text
+
+structure Holder
+    string label
+
+function main()
+    variable owned = text(memory.heap)
+    owned.append("kept")
+    variable holder = Holder(label = "static")
+    function store()
+        holder.label = owned
+    function idle()
+        pass
+    threads.join(move store, move idle)
+    print(holder.label)
+```
+
+```output
+kept
+```
+
+### Storing a loan of an owned capture {#example-owned-capture}
+
+A variable that a closure captures by ownership is destroyed with the closure, so inside the closure it counts as a local: a loan of it cannot be stored into a place that outlives the closure ([Section 5.6](#anchors){.xref}).
+
+```huros-reject
+import memory
+import threads
+from strings import text
+
+structure Holder
+    string label
+
+function main()
+    variable holder = Holder(label = "static")
+    variable owned = text(memory.heap)
+    owned.append("temporary")
+    function store() take owned
+        holder.label = owned
+    function idle()
+        pass
+    threads.join(move store, move idle)
+    print(holder.label)
+```
+
+```diagnostic
+error H0416 in holder.huros at line 13, column 24
+  a view of owned, which store owns, is stored into holder, which outlives store
+
+  12 |     function store() take owned
+     |                           ^^^^^ captured by ownership: owned is destroyed with store
+  13 |         holder.label = owned
+     |                        ^^^^^ stored here into holder, a variable captured by loan
+
+  why: a closure's owned captures are destroyed with the closure, so they count as its locals
+  help: capture owned by loan and declare it before holder, so that it outlives holder's use
 ```
 
 ```huros

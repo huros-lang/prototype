@@ -26,7 +26,7 @@ types:
     semantics: A counter of available permits; acquiring waits while the count is zero.
   condition:
     declaration: export structure condition
-    semantics: A condition variable used with a `guard`.
+    semantics: A condition variable used with the guards of one mutex. The first `wait` records the mutex of its guard, and a later `wait` with a guard of another mutex traps with `T0007` and the message `condition used with two mutexes`, so the behaviour is defined on every system.
   once:
     declaration: export structure once of T where T is shareable and unanchored
     semantics: A value computed by the first caller and then shared.

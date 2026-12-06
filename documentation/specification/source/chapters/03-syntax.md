@@ -325,7 +325,7 @@ A **[type call]{.ix}** constructs a value: `Point(x = 1.0, y = 2.0)` builds a st
 `read`, `edit` and `move` apply to a place.
 
 - `read place` creates a read loan; it is needed only to bind a loan to a name, as in `constant first = read people[0]`.
-- `edit place` creates an edit loan. It is required for every named place passed to an `edit` parameter, and it binds a loan to a name, as in `constant slot = edit grid[row][column]`. A temporary, such as the result of a call, may be passed to an `edit` parameter without a marker; it is destroyed at the end of the statement. The marker is also required, whatever the mode of the parameter, when a named array, list or text place is passed where an `editview` is expected: `edit place` then makes an edit loan of the place for the call, from which the editview is coerced ([Section 4.18](#conversions){.xref}). A missing marker is error `H0414`.
+- `edit place` creates an edit loan. It is required for every named place passed to an `edit` parameter, and it binds a loan to a name, as in `constant slot = edit grid[row][column]`. A temporary, such as the result of a call, may be passed to an `edit` parameter without a marker; it is destroyed at the end of the statement. The marker is also required, whatever the mode of the parameter, when a named array, list or fixed list place is passed where an `editview` is expected: `edit place` then makes an edit loan of the place for the call, from which the editview is coerced ([Section 4.18](#conversions){.xref}). A missing marker is error `H0414`.
 - `move place` transfers ownership out of the place, which becomes empty. It is required whenever a value of a type that cannot be copied leaves a named place, except in a `return` statement.
 
 ```huros
@@ -389,9 +389,10 @@ A **[pattern]{.ix}** appears after `case`. The forms are:
 - a range of integer or single-character string literals with `to` or `until`;
 - `none`, which matches an absent optional, and `present(subpattern)`, which matches a present one;
 - a variant name, optionally followed by parenthesized subpatterns for its payload;
-- a parenthesized list of at least two subpatterns, which matches a tuple.
+- a parenthesized list of at least two subpatterns, which matches a tuple;
+- inside parentheses, the name `_`, which matches any value and binds nothing, and may appear any number of times.
 
-At the top level of a case, a name always denotes a variant of the subject's type; a name that is not a variant is error `H0201`. Inside parentheses, a name that denotes a variant of the expected payload type is a variant pattern, and any other name binds the corresponding value. A name bound in one alternative of an `or` pattern must be bound in every alternative with the same type. A guard, written `if` and a condition after the patterns, is evaluated only when the patterns match.
+At the top level of a case, a name always denotes a variant of the subject's type; a name that is not a variant is error `H0201`. Inside parentheses, a name that denotes a variant of the expected payload type is a variant pattern, `_` matches anything, and any other name binds the corresponding value. A name other than `_` may be bound at most once in one alternative (`H0205`), and a name bound in one alternative of an `or` pattern must be bound in every alternative with the same type. A guard, written `if` and a condition after the patterns, is evaluated only when the patterns match.
 
 ## Pragmas {#pragmas}
 
