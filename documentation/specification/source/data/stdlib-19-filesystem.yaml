@@ -248,7 +248,8 @@ functions:
       variable rest = filesystem.consume(move listing)
       variable count = 0
       while constant result = rest.nextowned()
-          count += 1
+          if result is success
+              count += 1
       print("{count >= 0}")
     output: |
       true

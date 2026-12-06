@@ -143,7 +143,7 @@ def pipeline_diagram(data: dict) -> str:
         ("LLVM IR emitter", "debug info, ABI lowering, residual checks"),
         ("LLVM optimizer", "per profile; thin or full link-time optimization"),
         ("Code generator", "object files for the target"),
-        ("Linker", "LLD, or the platform linker for Apple targets"),
+        ("Linker", "LLD; system linkers for Apple, Cygwin, illumos, Solaris"),
     ]
     column, centres = boxes_column(stages, 20, 20, 330, 34, 10)
     side = [

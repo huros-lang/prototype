@@ -17,7 +17,7 @@ The following terms have fixed meanings in this document.
 - A **[trap]{.ix}** is the defined termination of a program at a specific operation. Trap codes have the form `T` followed by four digits ([Section 6.13](#traps){.xref}).
 - **Implementation-defined** behaviour is behaviour that a conforming implementation chooses and documents. This specification never leaves behaviour undefined.
 - An **[assumption pragma]{.ix}** is `pragma assume`, `pragma stackcheck off`, or `pragma linkname`, `pragma linkage weak` or `pragma section` on a function, variable or constant defined in Huros ([Section 5.11](#unchecked){.xref}).
-- A **[checked program]{.ix}** is a program in which no package contains an `unchecked` block, an `unchecked` function or an assumption pragma, apart from the standard library.
+- A **[checked program]{.ix}** is a program in which no package contains an `unchecked` block, an `unchecked` function, an assumption pragma or a foreign declaration, apart from the standard library.
 
 ## Notation {#notation}
 
@@ -68,6 +68,8 @@ The table lists the genuine conflicts that shaped the language. In every row the
 | Module-level variables | G2 against G6 | Checked code only reads module-level variables, and only those of shareable types; every other use is unchecked. | Atomics and locks give checked shared state, and per-thread state is passed as parameters ([Section 3.2.6](#binding-declarations){.xref}). |
 | Cyclic and shared data structures | G2 against G6 | Ownership is a tree; cycles use pool handles and shared ownership is an explicit library type. | `collections.pool` handles are indices with a generation number that makes a stale handle find nothing, and `memory.shared` provides reference counting where the program asks for it ([Section 6.11](#allocators){.xref}). |
 | Characters of identifiers | G3 against G6 | Identifiers use ASCII letters, digits and underscores only, so two names that look the same are the same name, and no normalisation is needed. | Any other script can be used in strings, comments and documentation ([Section 2.5](#identifiers){.xref}). |
+| Result regions on threads the program did not create | G1 against G6 | A thread that foreign code created gets its result region from the system on its first fresh value, and the region is released when the thread ends ([Section 5.7](#result-regions){.xref}). | The check runs only on the slow path of a failed limit comparison, so the fast path is unchanged; code that must avoid the reservation on such a thread uses allocators instead of fresh values. |
+| Names and text from the system that are not valid UTF-8 | G2 against G3 and G6 | Every `string` holds valid UTF-8, so a file name that is not is reported as an error, and arguments and environment values that are not have their invalid bytes replaced with U+FFFD. | Programs that must handle such bytes use the system interfaces through foreign declarations, which work on bytes ([Section 6.10](#ffi){.xref}). |
 | Indentation and line structure | G3 against G6 | Blocks use exactly four spaces and there is no single-line block form. | Expressions continue across lines inside brackets or after an operator ([Section 2.2](#lines){.xref}). |
 
 ## Decision traceability {#decision-trace}

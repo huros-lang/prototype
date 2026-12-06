@@ -30,7 +30,7 @@ terms:
   - term: edit loan
     definition: Exclusive, mutable access to a place for as long as the loan is live.
   - term: editing closure
-    definition: A closure that captures a variable for editing; it can be called only through edit access or ownership.
+    definition: A closure that assigns or edits a variable it captured, by loan or by ownership; it can be called only through edit access or ownership.
   - term: editview
     definition: A window onto contiguous elements through which they can be modified.
   - term: erased function value

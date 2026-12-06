@@ -268,7 +268,7 @@ targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-musl"]
 [runners]
 "riscv64gc-unknown-linux-gnu" = "qemu-riscv64 {executable}"
 
-# A profile table changes a built-in profile or defines a new one.
+# A profile table changes a built-in profile or defines a new one, which starts from release.
 [profile.release]
 optimize = "speed"                  # "none", "speed" or "size"
 debuginfo = "lines"                 # "none", "lines" or "full"
@@ -296,12 +296,12 @@ lto = "thin"                        # "off", "thin" or "full"
 | `build.resultregion` | integer | 8388608 on hosted targets, 0 on freestanding targets | no | Result region size of the main thread, in bytes; GPU kernel modules have no region ([Section 6.12](#hardware){.xref}). |
 | `build.threadregion` | integer | 1048576 | no | Result region size of each thread created by the `threads` module, in bytes. |
 | `build.linkerscript` | string, a path | the reference board's script from the target support package | no | Linker script for freestanding targets, relative to the source root ([Section 6.12](#hardware){.xref}). |
-| `build.startup` | `"default"` or `"none"` | `"default"` | no | Whether freestanding executables link the support package's start-up code and vector table. |
+| `build.startup` | `"default"` or `"none"` | `"default"` | no | Whether freestanding executables link the support package's start-up code and vector table. `"none"`, like a `build.linkerscript` of the package's own, is listed in the audit report ([Section 5.11](#unchecked){.xref}). |
 | `build.trapstack` | integer | 1024 | no | Size of the trap stack of freestanding targets, in bytes ([Section 6.13](#traps){.xref}). |
 | `build.compiletimelimit` | integer | 100000000 | no | Operation limit for compile-time evaluation. |
 | `build.targets` | array of target identifiers | the host | no | Targets compiled when `--target` is not given. |
 | `runners.TARGET` | string, a command line | the target support package's runner | no | Command that runs a test executable of TARGET; `{executable}` is replaced by its path. |
-| `profile.NAME.optimize` | `"none"`, `"speed"` or `"size"` | per profile | no | Optimization goal. |
+| `profile.NAME.optimize` | `"none"`, `"speed"` or `"size"` | per profile | no | Optimization goal. A profile that the manifest defines takes every setting it does not give from `release`. |
 | `profile.NAME.debuginfo` | `"none"`, `"lines"` or `"full"` | per profile | no | Debug information. |
 | `profile.NAME.lto` | `"off"`, `"thin"` or `"full"` | per profile | no | Link-time optimization. |
 
@@ -465,7 +465,7 @@ Every code that this specification assigns is listed below. Codes beginning with
 | `H0701` | A residual check that `pragma checks` forbids. |
 | `H0704` | A call or function value of a `targetfeature` function without a matching feature test. |
 | `H0801` | An unchecked operation outside an unchecked context. |
-| `H0802` | Unchecked code or an assumption pragma in a package whose policy denies it. |
+| `H0802` | Unchecked code, an assumption pragma or a foreign declaration in a package whose policy denies it. |
 | `H0803` | A type not allowed in a foreign signature. |
 | `H0804` | A `naked` function whose body is not a single unchecked block of assembly. |
 | `H0805` | An unchecked block without a reason. |

@@ -9,7 +9,7 @@ Let P be a program accepted by a conforming compiler. Under the assumptions of [
 1. **Spatial safety.** Every memory access reads or writes storage within the bounds of a live object, using a type the object was stored with or, for an overlay field or a reinterpretation between plain types, any plain type of the accessed size, every bit pattern of which is a valid value ([Section 5.11](#unchecked){.xref}).
 2. **Temporal safety.** No access goes through a loan, view, `string`, closure or `dynamic` value after the storage it refers to has been destroyed, moved from, released, or reused.
 3. **Initialization.** No read observes storage that has not been initialized.
-4. **Validity.** Every value of type `boolean`, `character`, an enumeration, a loan, a view, an editview or `string` has a valid representation, and every `string` holds valid UTF-8.
+4. **Validity.** Every value of type `boolean`, `character`, an enumeration, a loan, a view, an editview or `string` has a valid representation, and every `string` holds valid UTF-8. Every pointer is non-zero; the bits beyond the width of an integer type of another width agree with its value ([Section 4.2](#primitive-types){.xref}); and every `dynamic`, `editdynamic` and erased function value holds the addresses of a live value and of the table or code that belongs to it.
 5. **Exclusivity.** While an edit loan of a place is live, the place is accessed only through that loan. While a read loan of a place is live, the place is not modified, except through types that synchronize or confine their own mutation (atomics, locks, cells).
 6. **Data-race freedom.** No two threads access the same memory location concurrently unless both accesses are atomic or both are reads.
 7. **Single destruction.** Every owned value is destroyed at most once.
@@ -21,8 +21,8 @@ Statements 1 to 7 are the memory safety property. Statement 8 is what makes them
 
 The guarantee rests on four assumptions.
 
-- **A1.** Every `unchecked` block, `unchecked` function and assumption pragma in P and its dependencies, including the standard library, meets the obligations of the operations it performs ([Section 5.11](#unchecked){.xref}). The audit report lists every one of them, so the assumption is a finite, enumerable list of code locations.
-- **A2.** Foreign code called through `foreign` declarations behaves as its declaration states and does not violate the guarantee on its own. In particular, a thread that foreign code creates and that calls into Huros has a stack that ends in a guard region, as the threads that the operating system creates by default do, and foreign code that calls a Huros function, through `pragma linkname` or a `foreignfunction` value, passes valid values of its parameter types, such as 0 or 1 for a `boolean` and a declared discriminant for an enumeration.
+- **A1.** Every `unchecked` block, `unchecked` function and assumption pragma in P and its dependencies, including the standard library, meets the obligations of the operations it performs, and every linker script and start-up code that replaces the support package's describes the board and starts the program as the support package's would ([Section 5.11](#unchecked){.xref}). The audit report lists every one of them, so the assumption is a finite, enumerable list of code locations.
+- **A2.** Foreign code behaves as its declarations state and does not violate the guarantee on its own: code called through `foreign` declarations, and all other code in the libraries the program links, including their initializers and any symbols they define that the runtime or the system uses. In particular, a thread that foreign code creates and that calls into Huros has a stack that ends in a guard region, as the threads that the operating system creates by default do, and foreign code that calls a Huros function, through `pragma linkname` or a `foreignfunction` value, passes valid values of its parameter types, such as 0 or 1 for a `boolean` and a declared discriminant for an enumeration.
 - **A3.** The compiler, the linker, the runtime support library and the processor behave as specified.
 - **A4.** The operating system honours its documented interface, including memory protection.
 
@@ -175,7 +175,7 @@ The checks of this chapter run on the flow IR of each function ([Section 7.3](#i
 - for every local, parameter and captured variable, its **anchor set**, a set whose members are loans, region anchors and symbolic anchors. Each parameter passed by a loan has the symbolic anchor **the loan of the parameter**, which stands for the caller's loan of the argument, and each parameter and captured variable has the symbolic anchor **the contents of** it, which stands for the anchor set of the value the caller provided;
 - the set of **live** loans: a loan is live at a point if some local, parameter or captured variable whose anchor set contains it, directly or through another live loan, is used at that point or later.
 
-Two kinds of use are implicit. Destroying a value whose type, or the type of one of its components, has a cleanup function is a use of the value, because the cleanup function reads it. Every `edit` parameter, every parameter that received an exclusive value and every variable captured for editing is used at every exit of the function, because the caller continues to use it; a value stored into one of them therefore keeps its loans live until the function returns.
+Two kinds of use are implicit. Destroying a value whose type, or the type of one of its components, has a cleanup function calls that function with the value in `edit` mode, wherever the value is destroyed: at the end of its scope, when it is assigned over, at the end of the statement for a temporary, and when the remaining fields of a partly moved value are destroyed. The rules for calls apply at each of these points, R6 included, so a place that the cleanup function can edit through an edit loan the value holds gains the value's anchors there ([Section 5.12](#example-cleanup-store){.xref}). Every `edit` parameter, every parameter that received an exclusive value and every variable captured for editing is used at every exit of the function, because the caller continues to use it; a value stored into one of them therefore keeps its loans live until the function returns.
 
 Liveness is computed backward over the graph and the other components forward, to a fixed point. The rules below must hold at every point; each names the diagnostic for its violation.
 
@@ -304,7 +304,7 @@ Reinterpreting the bits of a value is checked when both types are **[plain]{.ix}
 **Audit surface.** Every unchecked construct is visible to tools:
 
 - each `unchecked` block states its reason as a string literal, and an `unchecked function` must document its preconditions with a `safety` field (`H0806`);
-- `huros check --report unchecked` lists every unchecked block, unchecked function, foreign declaration and assumption pragma in the package and its dependencies, with the package, file, line, reason and a content hash of each. The hash covers the whole module that contains the construct, because a reason may depend on any of the module's code, such as a comparison just before the block or the functions that maintain an invariant of private fields;
+- `huros check --report unchecked` lists every unchecked block, unchecked function, foreign declaration and assumption pragma in the package and its dependencies, and every linker script or start-up code that replaces the support package's (`build.linkerscript`, `build.startup = "none"`), since the memory map and start-up code are part of what the guarantee rests on. It gives the package, file, line, reason and a content hash of each. The hash covers the whole module that contains the construct, because a reason may depend on any of the module's code, such as a comparison just before the block or the functions that maintain an invariant of private fields;
 - the manifest field `build.unchecked = "deny"` makes every unchecked construct in the package an error (`H0802`);
 - a dependency entry may set `unchecked = "deny"`, which fails the build if the dependency contains unchecked code, or `audit = "sha256:..."`, which fails the build with `H0807` if the dependency's unchecked report no longer matches the recorded hash, so a changed unchecked block in a dependency is never accepted without review.
 
@@ -885,6 +885,77 @@ function main()
 
 ```output
 5
+```
+
+### A store made by a cleanup function {#example-cleanup-store}
+
+Destroying a value calls its cleanup function, which can store through the edit loans the value holds, so the edited places gain the value's anchors at that point ([Section 5.8](#formal-rules){.xref}).
+
+```huros-reject
+import memory
+from strings import text
+
+structure Holder
+    string label
+
+structure Writer
+    edit Holder target
+    string source
+
+function cleanup(edit Writer writer)
+    writer.target.label = writer.source
+
+function main()
+    variable holder = Holder(label = "static")
+    if true
+        variable owned = text(memory.heap)
+        owned.append("temporary")
+        variable writer = Writer(target = edit holder, source = "static")
+        writer.source = owned
+    print(holder.label)
+```
+
+```diagnostic
+error H0405 in writer.huros at line 20, column 25
+  owned is destroyed at the end of its block while holder still refers to it
+
+  17 |         variable owned = text(memory.heap)
+     |                  ^^^^^ declared in the if block, which ends after line 20
+  20 |         writer.source = owned
+     |                         ^^^^^ a view of owned is stored into writer
+  21 |     print(holder.label)
+     |           ^^^^^^ used here, after owned is destroyed
+
+  why: destroying writer calls cleanup, which can store writer.source into holder
+  help: declare owned before holder, in the same block, so that it lives longer
+```
+
+```huros
+import memory
+from strings import text
+
+structure Holder
+    string label
+
+structure Writer
+    edit Holder target
+    string source
+
+function cleanup(edit Writer writer)
+    writer.target.label = writer.source
+
+function main()
+    variable owned = text(memory.heap)
+    owned.append("kept")
+    variable holder = Holder(label = "static")
+    if true
+        variable writer = Writer(target = edit holder, source = "static")
+        writer.source = owned
+    print(holder.label)
+```
+
+```output
+kept
 ```
 
 ### Keeping a loan of a parameter {#example-parameter-loan}

@@ -73,8 +73,8 @@ functions:
       1
   - name: compareexchange
     signature: export function outcome of (T, T) compareexchange(read atomic of T cell, T expected, T desired, ordering onsuccess, ordering onfailure) where T is atomicvalue
-    semantics: If the value equals `expected`, replaces it with `desired` and returns `success` with the previous value; otherwise returns `failure` with the current value.
-    errors: none; failure to exchange is the `failure` variant
+    semantics: If the value equals `expected`, replaces it with `desired` and returns `success` with the previous value; otherwise returns `failure` with the current value. A failed exchange only loads, so `onfailure` is `relaxed`, `acquire` or `sequential`.
+    errors: "`T0007` when `onfailure` is `release` or `acquirerelease`; a failure to exchange is the `failure` variant."
     complexity: constant
     allocation: none
     safety: none

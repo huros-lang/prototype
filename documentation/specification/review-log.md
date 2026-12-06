@@ -403,3 +403,33 @@ The environment did not let the reviewer write its report into the review folder
 | 23 | Non-blocking | 9 | About 15 signatures broke inside type-argument lists. | The line breaker never splits a list after `of`; a search of the rendered text found no split. |
 
 The strict rebuild passed: 327 pages, 157 code blocks validated, and 46 validator tests.
+
+## Cycle 13
+
+The reviewer stopped once on a usage limit and was resumed with the same two files after the limit reset. The environment did not let it write its report into the review folder, so it returned the report as its answer.
+
+**Verdict:** no sign-off, with 5 blocking and 14 non-blocking findings. The reviewer found no dash characters, valid sample layout with no overflowing lines, every library name and diagnostic code defined, complete library entries, the documented matrix corrections only, no forbidden content, canonical spellings, the required visuals, and confirmed every external claim it checked.
+
+| # | Severity | Location | Finding | Resolution |
+|---|---|---|---|---|
+| 1 | Blocking | 5.6, 5.8, 6.2 | A cleanup function could store through an edit loan in the destroyed value, outside R6, leaving a use after free. | Every destruction of a value with a cleanup function is a call of it in `edit` mode under the call rules, R6 included, at every destruction point. A rejected worked example was added. |
+| 2 | Blocking | 4.17, 5.4 | Binding a call that returns a loan was read as copying the referent, which invalidated four samples. | Only a named place reached through a loan is copied; any other initializer of loan type binds the loan. |
+| 3 | Blocking | 3.7, 6.6, 6.12 | Feature-gated and interrupt or kernel functions could be called implicitly through interfaces, cleanup or `create`. | They may not satisfy requirements or be cleanup or `create` functions (H0704, H0810). A feature test is defined as features joined only by `and`, and the pragma groups were corrected. |
+| 4 | Blocking | 1.2, 3.7, 5.2, 5.11, 6.10 | `pragma library` and foreign declarations escaped the audit boundary. | Foreign declarations, with their `pragma library`, are audited unchecked constructs that `deny` rejects (H0802). A checked program contains none, and A2 covers all linked code, including initializers and replaced symbols. |
+| 5 | Blocking | 2.9.5 | Whether interpolation into a writer allocated in the region, and so had a region check, was an optional compiler choice. | Direct formatting is mandatory in the stated cases. |
+| 6 | Non-blocking | 9.11 | Invalid failure orderings of `compareexchange` were undefined. | Valid orderings are listed, and the others trap with T0007. |
+| 7 | Non-blocking | 7.1, 7.9, 11.6 | The linker descriptions disagreed for Cygwin, illumos and Solaris. | The figure and the table agree with the CI chapter. |
+| 8 | Non-blocking | 6.12 | A UEFI entry could not return a status. | It may return `unsignedinteger`. |
+| 9 | Non-blocking | 6.3, 9.24 | The scope of H0307 was unclear, and an example dropped its outcome. | Every bound outcome must be used, and the example tests it. |
+| 10 | Non-blocking | 4.16, 6.8, 9.10 | The owning dynamic box was described inconsistently. | It is a form of its own with stated functions and a stated anchoring rule. |
+| 11 | Non-blocking | 9.17 | `criticalsection` could not be implemented under R7. | Its signature declares `from body`. |
+| 12 | Non-blocking | 2.3, 2.4, A.1 | The word `comment` in documentation text would start a comment. | Documentation bodies are set aside before comments are removed. |
+| 13 | Non-blocking | 5.1 | Statement 4 omitted validity invariants the document relies on. | Non-zero pointers, integer extension bits and valid dynamic and function values were added. |
+| 14 | Non-blocking | 8.9 | New profiles had undefined defaults. | They start from `release`. |
+| 15 | Non-blocking | 5.2, 5.11, 8.9 | Replacement linker scripts and start-up code were not audited. | They are listed in the audit report and covered by A1. |
+| 16 | Non-blocking | Glossary | "editing closure" disagreed with 6.5. | Aligned. |
+| 17 | Non-blocking | 6.13 | T0007 did not cover library preconditions. | It does. |
+| 18 | Non-blocking | 1.5, 5.7 | Lazy regions for foreign threads were an unrecorded tradeoff. | Recorded. |
+| 19 | Non-blocking | 1.5, 9.1 | Gaps in the hosted modules and the UTF-8 tradeoff were unstated. | 9.1 names what is reached through foreign declarations, and 1.5 records the UTF-8 tradeoff. |
+
+The strict rebuild passed: 328 pages, 161 code blocks validated, and 46 validator tests.
