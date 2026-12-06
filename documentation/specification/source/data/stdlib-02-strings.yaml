@@ -132,7 +132,7 @@ functions:
       first.append("apple")
       variable second = strings.text(memory.heap)
       second.append("banana")
-      print("{first.equals(second)} {first.compare(second) == order.less} {first}")
+      print("{first.equals(second)} {first.compare(second) is less} {first}")
       variable state = hashing.hasher(hashing.fixedkey)
       first.feed(edit state)
       print("{state.finish() == hashing.hashvalue("apple", hashing.fixedkey)}")

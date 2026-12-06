@@ -29,6 +29,7 @@ LABELS = {
     "huros-reject-fragment": "Huros statements, rejected by the compiler",
     "huros-invalid": "Not valid Huros",
     "output": "Output",
+    "stderr": "Standard error",
     "diagnostic": "Compiler diagnostic",
     "toml": "Manifest",
     "lock": "Lockfile",

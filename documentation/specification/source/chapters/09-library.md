@@ -25,16 +25,16 @@ The **prelude** declares the composite type constructors (`view`, `editview`, `a
 | `length` | property `unsignedinteger length` of arrays, views, editviews and strings | the number of elements, or of bytes for a string | none | constant |
 | `start` | property `pointer of T start` of views, editviews and strings | the address of the first element, never zero, even for an empty view | none | constant |
 | `bytes` | property `view of unsignedinteger8 bytes` of strings | the text as bytes | none | constant |
-| `first`, `last` | `function optional of read T first(view of T items) from items` | the first or the last element | `none` when empty | constant |
-| `splitat` | `function tuple of (view of T, view of T) splitat(view of T items, unsignedinteger index) from items` | the elements before and from `index` | `T0001` when `index` exceeds the length | constant |
-| `editsplitat` | `function tuple of (editview of T, editview of T) editsplitat(editview of T items, unsignedinteger index) from items` | the same as two disjoint editviews, which may be edited independently and in parallel | `T0001` as above | constant |
-| `swapelements` | `function swapelements(editview of T items, unsignedinteger first, unsignedinteger second)` | exchanges two elements; correct when the indices are equal | `T0001` for an index out of range | constant |
+| `first`, `last` | `function optional of read T first(view of T items) from items where T is type` | the first or the last element | `none` when empty | constant |
+| `splitat` | `function tuple of (view of T, view of T) splitat(view of T items, unsignedinteger index) from items where T is type` | the elements before and from `index` | `T0001` when `index` exceeds the length | constant |
+| `editsplitat` | `function tuple of (editview of T, editview of T) editsplitat(editview of T items, unsignedinteger index) from items where T is type` | the same as two disjoint editviews, which may be edited independently and in parallel | `T0001` as above | constant |
+| `swapelements` | `function swapelements(editview of T items, unsignedinteger first, unsignedinteger second) where T is type` | exchanges two elements; correct when the indices are equal | `T0001` for an index out of range | constant |
 | `fill` | `function fill(editview of T items, T value) where T is copyable` | sets every element to a copy of `value` | none | linear |
 | `copyfrom` | `function copyfrom(editview of T items, view of T source) where T is copyable` | copies `source`, which has the same length | `T0001` for different lengths | linear |
 | `contains`, `find` | `function optional of unsignedinteger find(view of T items, read T value) where T is equatable` | whether an equal element exists, and the index of the first one | none | linear |
 | `sortelements` | `function sortelements(editview of T items) where T is ordered` | a stable sort in place, without allocation | none | n log n comparisons and at most n log squared n element moves |
 | `address` | property `unsignedinteger address` of pointers | the address as an integer | none | constant |
-| `takevalue` | `function optional of T takevalue(edit optional of T place)` | the value, leaving `none` in the place | none | constant |
+| `takevalue` | `function optional of T takevalue(edit optional of T place) where T is type` | the value, leaving `none` in the place | none | constant |
 
 `contains` has the signature of `find` with result type `boolean`, and `last` that of `first`. None of these members allocates; all are checked code, so none has safety notes; and all except `start` and `address` can be evaluated at compile time.
 
@@ -326,6 +326,10 @@ Each module below lists its types, its constants and its functions. A type entry
 - a runnable **example**. An example is the body of `main` in a module that imports the documented module. When it also uses other modules, its label names them, and the module imports them as well. Its expected output follows it. An example without an output prints nothing, or prints what depends on the machine that runs it, such as whether a GPU, a processor feature or a particular system is present; `huros test` then checks only that it compiles and runs without a trap.
 
 Functions declared `unchecked function` list their obligations under safety, and may be called only from unchecked code ([Section 5.11](#unchecked){.xref}).
+
+A module's constants are listed with their declarations and meanings, followed by one example that uses every one of them. Reading a constant cannot fail, costs nothing at run time and allocates nothing, and no constant needs safety notes.
+
+`huros test` runs an example only on targets where every function it calls is available, as the module's availability line states; on other targets it compiles the example only if every name it uses exists there, and does not run it.
 
 **Examples that need a board or a GPU.** An example of a function that exists only on freestanding targets is labelled as run in the **freestanding harness**: its statements replace the body of `example` in the program below, which is compiled with `build.resultregion = 4096` and run by `huros test` on the reference board of the target ([Section 8.4](#tool-test){.xref}). The program writes its output to the board's serial port through `report`, and the expected output is what appears there. The support package of each freestanding target provides `sendbyte` for its reference board; the listing below is the harness for `thumbv7em-none-eabihf`, whose reference board is the MPS2 board with a Cortex-M4 processor that QEMU provides as `mps2-an386`. On the targets with their own program model ([Section 6.12](#hardware){.xref}), the support package provides a harness with the same `report` and `example`: on WebAssembly without a system, `report` calls the host's imported `report` and Node calls the entry function `run`; on UEFI, `report` writes to the firmware's console; on BPF, examples are compiled but not run.
 

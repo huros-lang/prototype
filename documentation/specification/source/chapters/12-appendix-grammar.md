@@ -45,7 +45,9 @@ string-literal    = '"' { string-character | escape | interpolation } '"' ;
 string-character  = (* any Unicode scalar value except '"', "\", "{", "}"
                        and control characters *) ;
 escape            = "\" ( "\" | '"' | "n" | "r" | "t" | "0" | "{" | "}"
-                        | "x" octal-digit hex-digit | "u{" hex-digit { hex-digit } "}" ) ;
+                        | "x" octal-digit hex-digit | "u{" hex-digit [ hex-digit [ hex-digit
+                          [ hex-digit [ hex-digit [ hex-digit ] ] ] ] ] "}" ) ;
+                    (* the digits of \u{...} must form a Unicode scalar value *)
 interpolation     = "{" expression [ "as" format-word { format-word } ] "}" ;
 format-word       = "decimal" | "hex" | "upperhex" | "octal" | "binary" | "scientific"
                   | "left" | "right" | "center" | "zeropad" | "sign" | "debug" | "quoted"

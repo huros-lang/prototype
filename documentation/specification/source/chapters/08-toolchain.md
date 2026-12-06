@@ -65,7 +65,7 @@ Executables are named after the package (after the file for a single-file progra
 | `--output` | a directory | `compiled` in the source root | Where artefacts are written. |
 | `--target` | a target identifier | `build.targets` from the manifest, else the host | Target to compile for. May be repeated. |
 | `--profile` | a profile name | `debug` | Build profile ([Section 7.6](#optimization){.xref}). |
-| `--emit` | `executable`, `library`, `object`, `assembly`, `llvm` or `interface` | `executable` for executable packages, `library` for libraries | Kinds of output. May be repeated. |
+| `--emit` | `executable`, `library`, `object`, `assembly`, `llvm` or `interface` | `executable` for executable packages, `library` for libraries | Kinds of output. May be repeated. A `library` is a static archive named after the package, `NAME.lib` on Windows and `libNAME.a` elsewhere, holding the object files of every module, and the interface files beside it; its symbols are those of exported declarations and of functions with `pragma linkname`. |
 | `--report` | `checks`, `unchecked`, `layout` or `timings` | none | Writes the named report to the `reports` directory. May be repeated. |
 | `--cpu` | a processor name, such as `x86-64-v3` or `cortex-m4` | the target's baseline | Processor model to optimize for and whose features may be used. The default keeps the program runnable on every processor of the target. |
 
@@ -142,8 +142,9 @@ huros check --target aarch64-unknown-none --report unchecked --report layout
 
 ```output
 increases.huros line 5 column 12: bounds check; needed index + 1 < values.length
+increases.huros line 6 column 13: overflow check on count + 1; no upper bound on count
 parse.huros line 41 column 20: overflow check on count + width; no bound on width
-2 residual checks in package example
+3 residual checks in package example
 ```
 
 ## huros format and huros document {#tool-document}
@@ -380,7 +381,7 @@ Every code that this specification assigns is listed below. Codes beginning with
 | `H0001` | A carriage return that is not followed by a line feed. |
 | `H0002` | A tab character in indentation. |
 | `H0003` | A block indented by an amount other than four spaces. |
-| `H0004` | A comment or documentation block with an empty body, or a trailing `comment` without text. |
+| `H0004` | A comment or documentation block with an empty body, a trailing `comment` without text, or a multi-line comment that starts inside brackets. |
 | `H0005` | A line whose indentation matches no enclosing block. |
 | `H0010` | A malformed numeric literal, including a decimal literal with a leading zero. |
 | `H0011` | A character that is not allowed outside string literals, comments and documentation. |

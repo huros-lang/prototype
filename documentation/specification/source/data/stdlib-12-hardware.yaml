@@ -25,7 +25,7 @@ functions:
     errors: none
     complexity: constant
     allocation: none
-    safety: "`address` is a device register of type T that is valid for the program's lifetime, and no other register value refers to it, except through loans of this one."
+    safety: "`address` is a device register of type T that is valid for the program's lifetime; no other register value refers to it, except through loans of this one; and no value that checked code can store through it makes the device or the processor access memory, change memory protection or the vector table, or start execution on a core. Registers that can do so, such as DMA address and start registers, memory protection and vector table offset registers and core release registers, are not made into `register` values; they are written with unchecked volatile stores ([Section 9.2](#builtins){.xref})."
     harness: freestanding
     example: |
       unchecked "0x40004010 is the baud divider register of UART0, which nothing else uses"

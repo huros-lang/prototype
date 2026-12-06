@@ -53,7 +53,7 @@ Huros obtains the guarantee with no garbage collector, no reference counts and n
 
 ## Places, ownership and moves {#ownership}
 
-A **[place]{.ix}** is a location that holds a value: a local variable or parameter, a field of a place, a tuple element of a place, an element of an array, view or editview place, or the referent of a loan. The element of an editview, and the referent of a loan, that a temporary holds is a place as well, so `readings.editelements()[0] = 8` assigns an element through the temporary editview, which lives until the end of the statement. Every value stored in a place is **owned** by that place, and every value has exactly one owner at a time.
+A **[place]{.ix}** is a location that holds a value: a local variable or parameter, a field of a place, a tuple element of a place, an element or a range of elements of an array, view or editview place, or the referent of a loan. The element of an editview, and the referent of a loan, that a temporary holds is a place as well, so `readings.editelements()[0] = 8` assigns an element through the temporary editview, which lives until the end of the statement. Every value stored in a place is **owned** by that place, and every value has exactly one owner at a time.
 
 Assignment, initialization and argument passing either **copy** or **move** a value. A value of a copyable type ([Section 4.6](#structure-types){.xref}) is copied. A value of any other type is moved, which leaves the source place **empty**. Moving out of a named place is written `move place`; a `return` statement and a temporary need no marker. Omitting a required marker is error `H0413`. Reading an empty place is error `H0401`. A value can be moved only out of a place the function owns: a local, a `take` parameter, a variable a closure captured by ownership, or a field or tuple element of one of these. A place reached through a loan, which includes every `read` and `edit` parameter and every variable captured by a loan, or through a view or an editview, belongs to someone else, so moving out of it is error `H0421`. A value may also not be moved out of an element of an array or view, or out of anything inside an element, since that would leave a hole the type cannot describe, nor out of a field of a value whose type has a cleanup function, since the cleanup function would see an incomplete value (`H0411`). `swap`, `replace` and `optional.takevalue` exchange values in these places instead. Moving out of a field of any other structure leaves the structure partially empty: it cannot be used as a whole until the field is assigned again, and only its remaining fields are destroyed.
 
@@ -67,7 +67,7 @@ A **[loan]{.ix}** is temporary access to a place. A read loan permits reading; a
 
 **Exclusivity rule.** At every program point, for every place, either any number of read loans of overlapping places are live, or exactly one edit loan is live and the place is accessed only through it. A loan is **live** from its creation to the last use of any value that depends on it ([Section 5.6](#anchors){.xref}); its lifetime is computed by the compiler and never written. (G2, G3)
 
-**Overlap.** Two places overlap when one is a prefix of the other. Two different fields of one place do not overlap, except in a structure with the `overlay` layout, whose fields all overlap each other ([Section 4.20](#layout){.xref}). Two elements of one place overlap unless both indices are compile-time constants with different values, so `edit values[0]` and `edit values[1]` may be passed together while `edit values[i]` and `edit values[j]` may not; `swapelements` and `splitat` cover the dynamic cases. The referent of a loan overlaps the place the loan was taken from.
+**Overlap.** Two places overlap when one is a prefix of the other. Two different fields of one place do not overlap, except in a structure with the `overlay` layout, whose fields all overlap each other ([Section 4.20](#layout){.xref}). A range index `s[a until b]` or `s[a to b]` is a place made of the elements it selects, and the view or editview it gives is a loan of exactly those elements; slicing an editview re-lends it for them. Two indexed places of one place, each an element or a range, overlap unless both index sets are compile-time constants and disjoint, so `edit values[0]` and `edit values[1]` may be passed together, and so may `edit values[0 until 2]` and `edit values[2 until 4]`, while `edit values[i]` and `edit values[j]`, or `edit values[0 until 3]` and `edit values[2 until 4]`, may not ([Section 5.12](#example-ranges){.xref}); `swapelements`, `splitat` and `editsplitat` cover the dynamic cases. The referent of a loan overlaps the place the loan was taken from.
 
 **Exclusive values.** An edit loan, an editview and an `editdynamic` value each grant access that no other value may grant at the same time. They are **exclusive values**: none of them is copyable, and neither is any type that contains one ([Section 4.6](#structure-types){.xref}).
 
@@ -164,7 +164,7 @@ A region value may not reach a place that has among its roots a parameter, a cap
 
 **Interrupts and signals.** An interrupt or signal handler that uses the region runs to completion before the interrupted code resumes and releases everything it allocated. If it interrupts an allocation between reading and writing the top, it allocates at the same address and has released that storage before the interrupted allocation completes. The region therefore needs no masking of interrupts.
 
-**Cost.** Allocation costs one thread-local load, an addition, a comparison and a store. Release costs one store. A function that creates no fresh values pays nothing; the region is not even created for a program that never uses it. (G1, G6)
+**Cost.** Allocation costs one thread-local load, an addition, a comparison and a store, and two more instructions to round the top up when the value's alignment is larger than that of the previous allocation. Release costs one store. A function that creates no fresh values pays nothing; the region is not even created for a program that never uses it. (G1, G6)
 
 ## Formal rules {#formal-rules}
 
@@ -185,7 +185,7 @@ Liveness is computed backward over the graph and the other components forward, t
 | R2 Write | A place that is assigned is mutable, and no live loan overlaps it except one through which the write is made. The old value is destroyed after the new value is computed. | `H0409`, `H0402`, `H0403` |
 | R3 Move | A place moved from is full and owned by the function: its path starts at a local, a `take` parameter or a variable captured by ownership, and goes only through fields and tuple elements, never through a loan, a view, an editview, an element or a field of a value with a cleanup function. No live loan overlaps it. Afterwards it is empty. | `H0401`, `H0406`, `H0411`, `H0421` |
 | R4 Lend for reading | The place is full and no live edit loan overlaps it. | `H0403` |
-| R5 Lend for editing | The place is full and mutable, and no live loan overlaps it. | `H0402`, `H0403`, `H0409` |
+| R5 Lend for editing | The place is full and mutable, and no live loan overlaps it, where a range of elements overlaps every element and range that shares an element with it. | `H0402`, `H0403`, `H0409` |
 | R6 Call | Arguments satisfy R3, R4 or R5 for their modes; no two arguments overlap if either is in `edit` mode, and no edit loan of the call overlaps a loan held by another argument's value. The result's anchors are those given in [Section 5.6](#anchors){.xref}. The edited places of the call are the places passed in `edit` mode or re-lent and every place that an argument value of any mode, or the callee, can edit through an edit loan it holds, directly or inside another value, which includes every variable that a closure among them captures for editing. Every root of each edited place gains the anchors of every argument value and of the callee, except an edit loan of the root, or of a part of it, that is the call's only edit access to the root, and except when the root's type is unanchored. Nothing needs to be recorded for places with interior mutability, whose contents are unanchored ([Section 5.6](#anchors){.xref}). | `H0404` |
 | R7 Return | With a `from` clause, the returned value's anchors are static or covered by the clause; without one, they are static, the caller's region, or the contents of parameters whose types contain a type parameter that occurs in the result type. They never include a loan of a local, including the storage of any parameter, whatever its mode and however it received its argument, a variable that a closure captured by ownership, and a thread-local variable, nor the loan of a parameter that the clause does not name, which is the loan the caller made of its argument. | `H0407`, `H0415` |
 | R8 Store | Storing a value into a place, and adding anchors to it by R6, adds the anchors to the anchor set of every root of the place. When a root is a parameter or a variable captured by a loan, the anchors may not include a loan of a local or the loan of a parameter, because the place outlives both; the storage of a parameter, a variable that a closure captured by ownership and a thread-local variable count as locals. | `H0416` |
@@ -232,10 +232,10 @@ Goal G1 asks that the hardware be the only speed limit; goal G2 asks that no acc
 The compiler proves indices and arithmetic safe with **[flow facts]{.ix data-term="flow facts"}**: constraints of the form `a - b <= c`, where c is an integer constant and a and b are **terms**: zero, an integer local variable or parameter, or the length of an array, view or string that is a local variable or parameter. A set of facts is kept closed under transitivity. Facts are generated, removed and combined by the following rules, in the order of evaluation of the program, so every conforming compiler proves exactly the same accesses.
 
 - **Ranges.** A term of an integer type lies within the range of its type; every length is at least zero and at most the maximum of `unsignedinteger`.
-- **Conditions.** A condition `a < b`, `a <= b`, `a > b`, `a >= b` or `a == b`, where each side is a term plus an optional integer constant, adds its constraint where it holds and the negated constraint where it does not. `p and q` adds the facts of both operands where it holds, `p or q` adds the negations of both where it does not, and `not p` exchanges the two. Where `a == 0` does not hold for an unsigned a, `a >= 1` holds.
+- **Conditions.** A condition `a < b`, `a <= b`, `a > b` or `a >= b`, where each side is a term plus an optional integer constant, adds its constraint where it holds and the negated constraint where it does not, such as `a - b <= -1` where `a < b` holds and `b - a <= 0` where it does not. `a == b` adds the two constraints `a - b <= 0` and `b - a <= 0` where it holds and nothing where it does not, and `a != b` adds nothing where it holds and those two constraints where it does not, since an inequality is not a difference constraint; the one exception is that where `a == 0` does not hold, or `a != 0` holds, for an unsigned a, `a >= 1` holds. `p and q` adds the facts of both operands where it holds, `p or q` adds the negations of both where it does not, and `not p` exchanges the two. Conditions of other forms, and the cases of a `match`, add no facts.
 - **Constants and copies.** Initializing or assigning x with a compile-time constant k replaces the facts about x with `x - zero <= k` and `zero - x <= -k`. Assigning `x = y + c` or `x = y - c`, where y is a term other than x and c is a constant, replaces the facts about x with the two facts that fix `x - y` at c or at minus c.
 - **Increments.** Assigning `x = x + c` or `x = x - c`, including `x += c` and `x -= c`, shifts every fact about x by c.
-- **Other changes.** Any other assignment to x removes the facts about x. So do creating an edit loan of x, which includes passing it in `edit` mode, `for edit` over it and capturing it in a closure for editing, and moving out of x. For an array, view or string local, the same actions remove the facts about its length.
+- **Other changes.** Any other assignment to x removes the facts about x, and so does naming x in an `output` or `inputoutput` operand of `assembly`, which writes it. So do creating an edit loan of x, which includes passing it in `edit` mode, `for edit` over it and capturing it in a closure for editing, and moving out of x. For an array, view or string local, the same actions remove the facts about its length.
 - **Address exposure.** A local variable or parameter whose address is taken with `addressof`, of itself or of any part of it, anywhere in the function that declares it or in a closure nested in that function, is not a term anywhere in that function, and neither is its length, because unchecked code can change it through the pointer without an assignment that these rules see ([Section 5.11](#unchecked){.xref}).
 - **Loops over ranges.** `for i in a until b` adds `a <= i` and `i <= b - 1` at the start of the body, and `for i in a to b` adds `a <= i` and `i <= b`. Each bound contributes only if it is a constant, or a term that the loop body does not change by any of the actions above; the range is evaluated once, so a bound that the body changes would no longer describe it.
 - **Joins.** Where paths join, a fact holds if it holds on every incoming path: each bound is the larger of the incoming bounds.
@@ -289,6 +289,7 @@ The following operations are allowed only in an **[unchecked]{.ix}** context, wh
 | `uncheckedelement(v, i)` | i is less than `v.length`. |
 | Calling a `foreign` function or using a `foreign` variable | The foreign code matches its declaration and upholds the guarantee. |
 | Using an `unchecked function`, an unchecked interface member or a `foreign` function as a function value ([Section 4.12](#function-types){.xref}) | Every call made through the value, wherever it happens, meets the obligations of the function. |
+| Converting a function to `foreignfunction of S` ([Section 6.10](#ffi){.xref}) | Foreign code calls it only with valid arguments, and, when the call can interrupt other code, as a signal handler does, the function uses only operations that are safe at that moment, which excludes allocators, locks and `print`. |
 | Calling an `unchecked function` | The preconditions in its `safety` documentation hold. |
 | `assembly(...)` | The instructions respect the declared operands and clobbers, and the guarantee. |
 | Assigning a module-level variable, lending it for editing, moving out of it, or using one whose type is not shareable | No other use of the variable, by another thread, by an interrupt or signal handler, or through a loan that is still live, overlaps or runs concurrently with this one. |
@@ -303,7 +304,7 @@ Reinterpreting the bits of a value is checked when both types are **[plain]{.ix}
 **Audit surface.** Every unchecked construct is visible to tools:
 
 - each `unchecked` block states its reason as a string literal, and an `unchecked function` must document its preconditions with a `safety` field (`H0806`);
-- `huros check --report unchecked` lists every unchecked block, unchecked function, foreign declaration and assumption pragma in the package and its dependencies, with the package, file, line, reason and a content hash of each. The hash covers the construct, the whole function that contains it, and the type declarations of its module, because a reason usually depends on the checked code around it, such as a comparison just before the block or an invariant of private fields;
+- `huros check --report unchecked` lists every unchecked block, unchecked function, foreign declaration and assumption pragma in the package and its dependencies, with the package, file, line, reason and a content hash of each. The hash covers the whole module that contains the construct, because a reason may depend on any of the module's code, such as a comparison just before the block or the functions that maintain an invariant of private fields;
 - the manifest field `build.unchecked = "deny"` makes every unchecked construct in the package an error (`H0802`);
 - a dependency entry may set `unchecked = "deny"`, which fails the build if the dependency contains unchecked code, or `audit = "sha256:..."`, which fails the build with `H0807` if the dependency's unchecked report no longer matches the recorded hash, so a changed unchecked block in a dependency is never accepted without review.
 
@@ -1121,6 +1122,44 @@ function main()
 hello
 ```
 
+### Overlapping ranges {#example-ranges}
+
+A range index lends exactly the elements it selects, so two ranges passed for editing to one call must not share an element ([Section 5.5](#loans){.xref}).
+
+```huros-reject
+function shift(editview of integer first, editview of integer second)
+    first[0] = second[0]
+
+function main()
+    variable values = [1, 2, 3, 4]
+    shift(edit values[0 until 3], edit values[2 until 4])
+```
+
+```diagnostic
+error H0404 in shift.huros at line 6, column 11
+  values[0 until 3] and values[2 until 4] share element 2
+
+   6 |     shift(edit values[0 until 3], edit values[2 until 4])
+     |           ^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^ both lent for editing
+
+  why: two editviews of one element would let shift write it through either
+  help: pass disjoint ranges, or split values with editsplitat
+```
+
+```huros
+function shift(editview of integer first, editview of integer second)
+    first[0] = second[0]
+
+function main()
+    variable values = [1, 2, 3, 4]
+    shift(edit values[0 until 2], edit values[2 until 4])
+    print("{values[0]}")
+```
+
+```output
+3
+```
+
 ### Reading before assignment {#example-uninitialized}
 
 ```huros-reject
@@ -1260,6 +1299,9 @@ function main()
 2: 253
 3: 254
 4: 255
+```
+
+```stderr
 trap T0002 in level.huros at line 4, column 9, in function main
   integer overflow: 255 + 1 does not fit in unsignedinteger8
 ```

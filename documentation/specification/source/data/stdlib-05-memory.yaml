@@ -54,6 +54,12 @@ constants:
   - name: fallibleheap
     declaration: export constant fallibleheapallocator fallibleheap = fallibleheapallocator()
     semantics: The operating system heap, reporting exhaustion as `outofmemory`.
+constants_example: |
+  constant first = memory.box of integer (memory.heap, 1)
+  constant second = must memory.box of integer (memory.fallibleheap, 2)
+  print("{first.contents()} {second.contents()}")
+constants_output: |
+  1 2
 functions:
   - name: create
     signature: export function arena create(take editview of unsignedinteger8 storage) from storage

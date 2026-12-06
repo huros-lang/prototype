@@ -369,3 +369,37 @@ The environment did not let the reviewer write its report into the review folder
 | 11 | Non-blocking | 9.20 | GPU transfers were not ordered against running kernels. | `upload` and `download` wait for every earlier launch. |
 
 The strict rebuild passed: 324 pages, 152 code blocks validated, and 46 validator tests.
+
+## Cycle 12
+
+The environment did not let the reviewer write its report into the review folder, so it returned the report as its answer.
+
+**Verdict:** no sign-off, with 5 blocking and 18 non-blocking findings. The reviewer found no em dash, no other language named, no forbidden wording, canonical spellings throughout, valid indentation, every library name and diagnostic code defined, a dependency diagram that matches its table, correct target totals, and confirmed every external claim it checked.
+
+| # | Severity | Location | Finding | Resolution |
+|---|---|---|---|---|
+| 1 | Blocking | 5.10.3, 6.12, 9.17 | Checked stores through registers that make hardware access memory, such as DMA, could corrupt memory. | The obligation of creating a register excludes every register whose writes can make the device or processor access memory, change protection or the vector table, or start a core. Those are written with unchecked volatile stores. |
+| 2 | Blocking | 4.8, 5.4, 5.5, R5 | Range indexes had no defined loan or overlap, so two editviews could share an element. | A range index is a place made of its elements, and slicing an editview re-lends it. Indexed places overlap unless both index sets are constant and disjoint. A rejected worked example was added. |
+| 3 | Blocking | 6.12, 9.11, B.2 | Atomics emulated by disabling interrupts were unsound once another core runs. | Starting another core requires every atomic width used to be native, stated in all three places. |
+| 4 | Blocking | 4.17, 9.27 | `0 until 100` was typed as a range of `integer` where a range of `unsignedinteger` was expected. | A range takes its bounds' type from an expected `range of T`. |
+| 5 | Blocking | 9.7 | A sample applied `==` to the `order` enumeration. | It uses `is less`. |
+| 6 | Non-blocking | 8.5 | The check report omitted the overflow check of the worked example. | Added, with the corrected total. |
+| 7 | Non-blocking | 1.3, 5.12.19 | Output blocks mixed standard error into standard output. | A separate Standard error block kind holds the trap report. |
+| 8 | Non-blocking | 6.6 | Overload selection was undefined for literal first arguments. | The literal takes its default type for selection, and no match is H0301. |
+| 9 | Non-blocking | 9.2 | Six member signatures lacked `where T is type`. | Added. |
+| 10 | Non-blocking | 6.10 | `foreignfunction` was never defined. | Its type, conversion, representation, optional form and unchecked obligation are defined. |
+| 11 | Non-blocking | 6.7 | Storage referred to by compile-time results was not said to be static. | All of it becomes static data. |
+| 12 | Non-blocking | 5.10.1, 6.12 | Assembly output operands could change flow-fact terms unseen. | Naming a local in an output operand removes its facts. |
+| 13 | Non-blocking | 5.11 | The audit hash missed functions that maintain private invariants. | It covers the whole module. |
+| 14 | Non-blocking | 5.11, 6.10 | Asynchronous foreign callers, such as signal handlers, had no obligation. | Converting a function to `foreignfunction` carries the obligation, listed in 5.11. |
+| 15 | Non-blocking | 2.4 | Field words inside examples and blank lines in outputs were ambiguous. | Field words count only at the body's indentation, and example and output fields span their indented lines. |
+| 16 | Non-blocking | 9.5, 9.9, 9.21 | Constants lacked the required documentation. | Section 9.5 states their facts, and each module with constants has one validated example that uses them all; the build checks it. |
+| 17 | Non-blocking | 8.2 | The output of `--emit library` was unspecified. | A static archive, named per target, with its exported symbols stated. |
+| 18 | Non-blocking | 8.4, 9.5 | Examples were run on targets where their functions are unavailable. | They run only where every function they call is available. |
+| 19 | Non-blocking | 5.7 | The allocation cost omitted the alignment round-up. | Added. |
+| 20 | Non-blocking | 4.9 | Character ranges could yield surrogate code points. | They skip U+D800 to U+DFFF. |
+| 21 | Non-blocking | 5.10.1 | The facts of `==`, `!=` and `match` were undefined. | Each is defined exactly. |
+| 22 | Non-blocking | 8.13, A.1 | H0004 omitted a case, and the escape grammar allowed any number of digits. | Both aligned with the prose. |
+| 23 | Non-blocking | 9 | About 15 signatures broke inside type-argument lists. | The line breaker never splits a list after `of`; a search of the rendered text found no split. |
+
+The strict rebuild passed: 327 pages, 157 code blocks validated, and 46 validator tests.

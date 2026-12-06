@@ -18,6 +18,11 @@ constants:
   - name: infinity
     declaration: export constant float64 infinity = 1.0 / 0.0
     semantics: Positive infinity, computed at compile time by IEEE 754 division.
+constants_example: |
+  constant doubled = 2.0 * math.pi
+  print("{math.pi > 3.14} {math.tau == doubled} {math.e < 3.0} {math.infinity > 1000000.0}")
+constants_output: |
+  true true true true
 functions:
   - name: squareroot
     signature: export function T squareroot(T value) where T is floatingpoint

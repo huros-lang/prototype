@@ -21,6 +21,10 @@ constants:
   - name: fixedkey
     declaration: export constant key fixedkey = key()
     semantics: The all-zero key, which makes hashing deterministic across runs.
+constants_example: |
+  print("{hashing.hashvalue(1, hashing.fixedkey) == hashing.hashvalue(1, hashing.fixedkey)}")
+constants_output: |
+  true
 functions:
   - name: create
     signature: export function hasher create(key seed)

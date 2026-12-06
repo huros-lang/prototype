@@ -273,13 +273,29 @@ SIGNATURE_TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|[A-Za-z_][A-Za-z0-9_]*|\s+|.')
 
 
 def break_points(text: str) -> list[int]:
-    """Offsets just after each comma, opening parenthesis and the words and and or, outside string literals."""
+    """
+        Offsets just after each comma, opening parenthesis and the words and and
+        or, outside string literals and outside the type-argument lists that
+        follow the word of, so that a type such as list of (T, A) is never split.
+    """
     points = []
     position = 0
+    type_arguments = []
+    previous_word = ""
     for token in SIGNATURE_TOKEN.findall(text):
         position += len(token)
-        if token in (",", "(") or token in BREAK_WORDS:
+        inside_type_arguments = any(type_arguments)
+        if token == "(":
+            type_arguments.append(previous_word == "of")
+            if not any(type_arguments):
+                points.append(position)
+        elif token == ")":
+            if type_arguments:
+                type_arguments.pop()
+        elif (token == "," or token in BREAK_WORDS) and not inside_type_arguments:
             points.append(position)
+        if token.strip():
+            previous_word = token
     return points
 
 
@@ -391,6 +407,27 @@ def render_type_entries(module: dict) -> str:
     return "".join(items)
 
 
+def render_constants_example(module: dict, catalog: dict, known: set[str]) -> str:
+    """One validated example that uses every constant of the module, as Section 9.5 requires."""
+    constants = module.get("constants") or []
+    if not constants:
+        return ""
+    example = module.get("constants_example")
+    if not example:
+        raise BuildError(f"stdlib {module['name']}: constants have no constants_example")
+    entry = {"name": "constants", "example": example, "imports": module.get("constants_imports", [])}
+    validate_example(module, entry, catalog, known)
+    for constant in constants:
+        if not re.search(rf"\b{module['name']}\.{constant['name']}\b", example):
+            raise BuildError(f"stdlib {module['name']}: the constants example does not use {constant['name']}")
+    extra = [name for name in dict.fromkeys(entry["imports"] or []) if name != module["name"]]
+    label = "Huros statements using the constants" + (f"; also imports {', '.join(extra)}" if extra else "")
+    block = highlight.render_block("huros-fragment", example.rstrip("\n"), label)
+    if module.get("constants_output"):
+        block += highlight.render_block("output", module["constants_output"].rstrip("\n"))
+    return f'<div class="api"><div class="api-example">{block}</div></div>'
+
+
 def render_function_entry(module: dict, entry: dict, catalog: dict, known: set[str]) -> str:
     signature = layout_signature(entry["signature"], f"stdlib {module['name']}.{entry['name']}", entry["name"])
     validate_example(module, entry, catalog, known)
@@ -446,6 +483,7 @@ def library_reference(data: dict) -> str:
         intro = module["description"].strip() + "\n\n"
         availability = f"Layer: {module['layer']}. Availability: {module['availability']}.\n\n"
         body = render_type_entries(module)
+        body += render_constants_example(module, catalog, known)
         body += "".join(render_function_entry(module, entry, catalog, known) for entry in module.get("functions") or [])
         sections.append(heading + intro + availability + raw(f'<div class="api-list">{body}</div>'))
     return "".join(sections)

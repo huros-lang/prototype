@@ -87,7 +87,7 @@ Documentation attaches to the declaration that follows it: a module-level declar
 The text of a documentation body has a small fixed format.
 
 - The first paragraph is the **summary**. Editors show it in completion lists and hover.
-- A line that begins with one of the field words below starts a field. The field continues on following lines until a blank line or another field word. Field words are recognised only in lowercase and only as the first word of a line, so a summary that begins with `Returns` is text. A text line that must begin with a field word in lowercase starts with a backslash, which is not shown: `\see` begins a line with the word `see`.
+- A line that begins with one of the field words below starts a field. The field continues on following lines until a blank line or another field word. Field words are recognised only in lowercase, only as the first word of a line, and only at the body's own indentation, so a summary that begins with `Returns` is text, and so is a line of an example that begins with `output`. The `example` and `output` fields consist of the lines indented beyond the field word, blank lines included, and end at the first line back at the body's indentation. A text line that must begin with a field word in lowercase starts with a backslash, which is not shown: `\see` begins a line with the word `see`.
 - Text between two backquote characters is shown as code. A line that begins with a hyphen and a space is a list item.
 
 | Field | Form | Meaning and check |
