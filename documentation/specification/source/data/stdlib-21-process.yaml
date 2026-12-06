@@ -4,7 +4,7 @@ availability: hosted targets; `spawn` and `currentdirectory` are unavailable on 
 depends: [io]
 summary: Arguments, environment, exit, the current directory and child processes.
 description: |
-  Arguments and environment variables are converted to UTF-8 text when the program first asks for them, through `arguments` or `environment`, into storage that this module obtains from the system once and keeps until exit, so they have the static anchor and a program that never asks pays nothing. Values that are not valid UTF-8 are replaced with U+FFFD so that every `string` stays valid. The arguments are those the system passed at start-up; the environment is read at the first call of `environment`, so it includes changes that foreign code made before then.
+  `arguments` and `environment` convert what the system holds to UTF-8 at each call and return fresh values in the result region of the calling statement ([Section 5.7](#result-regions){.xref}), so nothing is allocated outside the region, nothing is kept between calls, and a program that never asks pays nothing. Values that are not valid UTF-8 are replaced with U+FFFD so that every `string` stays valid. The arguments are those the system passed at start-up; the environment is read at each call of `environment`.
 types:
   child:
     declaration: export structure child
@@ -14,8 +14,8 @@ functions:
     signature: export function view of string arguments()
     semantics: The command-line arguments, starting with the program name.
     errors: none
-    complexity: linear in the total length of the arguments for the first call, constant afterwards
-    allocation: the first call obtains storage for the converted arguments from the system; later calls allocate nothing
+    complexity: linear in the total length of the arguments
+    allocation: the converted arguments, in the result region of the calling statement
     safety: none
     example: |
       print("{process.arguments().length >= 1}")
@@ -23,10 +23,10 @@ functions:
       true
   - name: environment
     signature: export function optional of string environment(string name)
-    semantics: The value of an environment variable as it was when the program first called `environment`.
+    semantics: The value of an environment variable at the time of the call.
     errors: none
-    complexity: linear in the number of variables, and for the first call in their total length
-    allocation: the first call obtains storage for the converted environment from the system; later calls allocate nothing
+    complexity: linear in the number of variables and in the length of the value
+    allocation: the converted value, in the result region of the calling statement
     safety: none
     example: |
       print(process.environment("HUROS_UNSET_VARIABLE") else "unset")

@@ -347,3 +347,25 @@ The reviewer stopped once on a usage limit and was resumed with the same two fil
 | 12 | Non-blocking | 9.21 | `target.os` and `target.hosted` were ambiguous for UEFI and system-less WebAssembly. | Defined for every system in the matrix. |
 
 The strict rebuild passed: 324 pages, 152 code blocks validated, and 45 validator tests.
+
+## Cycle 11
+
+The environment did not let the reviewer write its report into the review folder, so it returned the report as its answer.
+
+**Verdict:** no sign-off, with 4 blocking and 7 non-blocking findings. The reviewer found no dash characters, no other language named, no forbidden wording, aliases only in their tables, every diagnostic and trap code defined and used, every library name declared, valid sample indentation, correct line and column numbers in all 18 rejected examples, correct sampled outputs, correct target totals, and confirmed every external claim it checked.
+
+| # | Severity | Location | Finding | Resolution |
+|---|---|---|---|---|
+| 1 | Blocking | 3.2.6, 3.7, 5.8, 6.8 | A loan of a thread-local variable could be stored where it outlived its thread. | Such a loan counts as a loan of a local in every function. It can never be returned (R7, H0407) or stored into a place rooted in a parameter or capture (R8, H0416), so it never outlives the calls on its thread. The soundness outline names thread exit. |
+| 2 | Blocking | 3.2.1, 4.13, 6.6, A.2 | Read mode was spelled two ways with possibly different meanings, which let the generic exclusive-argument rule be bypassed with `read T`. | Writing `read` before a parameter's type only states the default mode, and `function (read X)` is the same type as `function (X)`. The exclusive-argument rule and H0301 cover both spellings, and the grammar notes it. |
+| 3 | Blocking | 1.6, 6.11, 9.26 | `process.arguments` and `environment` allocated implicitly outside the result region. | Both return fresh values in the calling statement's result region at each call, and nothing is kept between calls. |
+| 4 | Blocking | 2.9.5 | The optional direct formatting into a writer was observable when a hole's type had a `format` written in Huros. | Direct formatting is allowed only when every hole's formatting comes from the prelude. Otherwise the string is always built first, so program code never runs while the destination or its lock is held. |
+| 5 | Non-blocking | 5.2 | Foreign callers of exported functions could pass invalid booleans or discriminants. | Assumption A2 covers foreign callers. |
+| 6 | Non-blocking | 9.2 | `minimum` and `maximum` were ambiguous for floats. | NaN, signed zero and equality are specified. |
+| 7 | Non-blocking | 3.2.1, 6.5 | `take` capture of a parameter was unspecified. | Parameters may be taken. A loan of a copyable value is captured as a copy, and a loan of anything else is H0421. |
+| 8 | Non-blocking | 9.4 | The printed text of composite and built-in types was undefined. | Specified, including floats and the `debug` form; existing outputs follow it. |
+| 9 | Non-blocking | 3.1, 3.7, A.2 | Imports could not be conditional. | `pragma when` may precede an import line, in the grammar, the prose and the validator, with a test. |
+| 10 | Non-blocking | 8.10 | The naming rule did not produce `x86_64-apple-watchos-sim`. | The exception is stated. |
+| 11 | Non-blocking | 9.20 | GPU transfers were not ordered against running kernels. | `upload` and `download` wait for every earlier launch. |
+
+The strict rebuild passed: 324 pages, 152 code blocks validated, and 46 validator tests.

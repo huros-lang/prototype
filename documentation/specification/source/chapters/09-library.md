@@ -311,6 +311,8 @@ function main()
 
 `hashing.hashable`, `memory.allocator`, `io.reader` and `io.writer` are declared in their modules.
 
+**Text of the built-in types.** Integers print in decimal, with a leading `-` when negative. Floating-point values print as the shortest decimal that reads back as the same value, with a `.0` when it would otherwise look like an integer, and as `nan`, `inf` or `-inf`. `boolean` prints `true` or `false`, a `string` its text and a `character` the character. An array or view prints its elements in brackets separated by a comma and a space, as `[1, 2, 3]`, and a tuple its elements in parentheses the same way, as `(1, true)`. A present optional prints its value and an absent one prints `none`. The `debug` format word prints a `string` or a `character` in quotation marks with the escapes of [Section 2.9.4](#string-literals){.xref}, an optional as `present(value)` or `none`, and every other built-in type as without it.
+
 ## Conventions of the reference {#library-conventions}
 
 Each module below lists its types, its constants and its functions. A type entry shows the declaration with its exported fields, variants and members; private fields are omitted, so a type whose fields are all private is shown by its first line alone. Every function entry gives:

@@ -114,7 +114,7 @@ functions:
           ignore(move buffer)
   - name: upload
     signature: export function upload(edit devicebuffer of T buffer, view of T values) fails error where T is plain
-    semantics: Copies host values to the device buffer, which must have the same length. `download` copies in the other direction into an editview.
+    semantics: Copies host values to the device buffer, which must have the same length. `download` copies in the other direction into an editview. Both wait until every kernel launched earlier on the device has finished, so a copy never overlaps a running kernel.
     related:
       - name: download
         signature: export function download(read devicebuffer of T buffer, editview of T values) fails error where T is plain

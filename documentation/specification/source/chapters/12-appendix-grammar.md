@@ -61,7 +61,8 @@ symbol            = "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "<" | "<=" | ">"
 ## Syntactic grammar {#syntactic-grammar}
 
 ```ebnf
-module            = { module-pragma } { import-line } { declaration-item } ;
+module            = { module-pragma } { [ when-line ] import-line } { declaration-item } ;
+when-line         = "pragma" "when" configuration-condition NEWLINE ;
 module-pragma     = "pragma" "module" identifier { pragma-argument } NEWLINE ;
 pragma-line       = "pragma" identifier
                     ( configuration-condition | { pragma-argument } ) NEWLINE ;
@@ -87,6 +88,7 @@ function-header   = "function" [ type ] identifier "(" [ parameter { "," paramet
                     [ "fails" type ]
                     [ where-clause ] ;
 parameter         = [ "take" ] type identifier [ "=" expression ] ;
+                    (* a leading read or edit in its type is the mode of Section 3.2.1 *)
 source-path       = identifier { "." identifier } ;
 where-clause      = "where" constraint { "," constraint } ;
 constraint        = identifier "is" bound { "and" bound } ;

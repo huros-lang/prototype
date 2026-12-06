@@ -134,6 +134,16 @@ class AcceptedPrograms(unittest.TestCase):
             "    return numbers[0]\n"
         )
 
+    def test_conditional_import(self):
+        parse_source(
+            "pragma when target.hosted\n"
+            "import filesystem\n"
+            "import memory\n\n"
+            "pragma when target.hosted\n"
+            "function boolean present(string path)\n"
+            "    return true\n"
+        )
+
     def test_conditional_compilation(self):
         parse_source(
             "pragma when target.os == linux and target.pointerbits == 64\n"

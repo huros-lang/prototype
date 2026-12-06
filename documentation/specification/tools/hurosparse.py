@@ -498,15 +498,31 @@ class Parser:
     def parse_module(self) -> None:
         while self.current.is_keyword("pragma") and self.is_module_pragma():
             self.parse_pragma_line(module_scope=True)
-        while self.current.is_keyword("import") or self.current.is_keyword("from") or (
-            self.current.is_keyword("export") and self.ahead().is_keyword("from")
-        ):
+        while self.starts_import(self.pos) or self.is_conditional_import():
+            if self.current.is_keyword("pragma"):
+                self.parse_pragma_line()
             self.parse_import_line()
         while self.current.kind != "eof":
             self.parse_declaration_item(top_level=True)
 
     def is_module_pragma(self) -> bool:
         return self.ahead().kind == "name" and self.ahead().value in MODULE_PRAGMAS
+
+    def starts_import(self, index: int) -> bool:
+        token = self.tokens[min(index, len(self.tokens) - 1)]
+        following = self.tokens[min(index + 1, len(self.tokens) - 1)]
+        return token.is_keyword("import") or token.is_keyword("from") or (
+            token.is_keyword("export") and following.is_keyword("from")
+        )
+
+    def is_conditional_import(self) -> bool:
+        """A `pragma when` line belongs to the import line that follows it, if one does."""
+        if not (self.current.is_keyword("pragma") and self.ahead().kind == "name" and self.ahead().value == "when"):
+            return False
+        index = self.pos
+        while index < len(self.tokens) - 1 and self.tokens[index].kind != "newline":
+            index += 1
+        return self.starts_import(index + 1)
 
     def parse_pragma_line(self, module_scope: bool = False) -> None:
         self.expect_keyword("pragma")

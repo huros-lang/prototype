@@ -112,14 +112,14 @@ functions:
     compiletime: "yes"
     safety: none
   - signature: function T minimum(T first, T second) where T is ordered and copyable
-    semantics: The smaller argument; the first when they are equal. For floating-point arguments a NaN argument gives NaN.
+    semantics: The smaller argument; the first when they are equal. For floating-point arguments, a NaN argument gives that NaN, the first when both are NaN; otherwise the numeric order decides, with `-0.0` smaller than `+0.0`, and the arguments are equal only when they are the same value.
     allocation: none
     failure: none
     complexity: constant
     compiletime: "yes"
     safety: none
   - signature: function T maximum(T first, T second) where T is ordered and copyable
-    semantics: The larger argument; the first when they are equal. For floating-point arguments a NaN argument gives NaN.
+    semantics: The larger argument; the first when they are equal. For floating-point arguments, a NaN argument gives that NaN, the first when both are NaN; otherwise the numeric order decides, with `+0.0` larger than `-0.0`, and the arguments are equal only when they are the same value.
     allocation: none
     failure: none
     complexity: constant

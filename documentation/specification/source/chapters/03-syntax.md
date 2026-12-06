@@ -4,7 +4,7 @@ This chapter describes each construct with examples. The complete grammar is in 
 
 ## Module structure {#module-structure}
 
-A module is one source file. Its parts appear in a fixed order: module pragmas, then import lines, then declarations. A module pragma (`pragma module ...`) or an import after the first declaration is error `H0101`; the pragmas of declarations appear among the declarations ([Section 3.7](#pragmas){.xref}). (G3)
+A module is one source file. Its parts appear in a fixed order: module pragmas, then import lines, then declarations. A module pragma (`pragma module ...`) or an import after the first declaration is error `H0101`; the pragmas of declarations appear among the declarations ([Section 3.7](#pragmas){.xref}). An import line may be preceded by `pragma when` and a configuration condition, which includes the import only when the condition holds, so a module for both hosted and freestanding targets can import a hosted module for its hosted declarations ([Section 6.7](#compile-time){.xref}). (G3, G6)
 
 ```huros
 pragma module checks forbid bounds
@@ -49,11 +49,13 @@ A **parameter** is an optional mode, a type, a name and an optional default valu
 | edit | `edit` | Exclusive access for the duration of the call. The callee may modify the argument in place but cannot keep it. |
 | take | `take` | Ownership moves to the callee. |
 
+Writing `read` before a parameter's type only states the default mode: `read X name` and `X name` declare the same parameter, passed as [Section 5.5](#loans){.xref} describes for its type, and the function types `function (read X)` and `function (X)` are the same type. A parameter whose type is a loan type, such as `A allocator` with `A` equal to `read memory.arena`, receives the loan ([Section 4.13](#loan-types){.xref}).
+
 A default value must be a compile-time constant, and parameters with defaults follow all parameters without defaults (`H0324`).
 
 The clauses after the parameter list are optional and appear in this order:
 
-- `take` names local variables that a nested function captures by ownership ([Section 6.5](#closures){.xref}).
+- `take` names local variables or parameters that a nested function captures by ownership ([Section 6.5](#closures){.xref}). A parameter that holds a loan of a copyable value is captured as a copy of the value; naming one that holds a loan of a value that is not copyable is error `H0421`, because the function does not own that value.
 - `from` names the parameters, or fields of parameters, that a returned loan or view is derived from ([Section 5.6](#anchors){.xref}).
 - `fails` names the error type the function may report ([Section 6.3](#errors){.xref}).
 - `where` declares and constrains type parameters ([Section 4.16](#generics){.xref}).
@@ -185,7 +187,7 @@ count += limit
 
 At module level, the initializer of a `constant` or `variable` is evaluated at compile time. A module-level `constant` is placed in read-only storage, so its type must give read access only: it may not have interior mutability ([Section 5.6](#anchors){.xref}) or contain an exclusive value, that is, an edit loan, an editview or an `editdynamic` value ([Section 5.5](#loans){.xref}); otherwise the declaration is error `H0314`. A module-level constant is never moved out of, because read-only storage cannot record that it is empty: a value of a type that is not copyable is used through read loans (`H0419`). A module-level `variable` is placed in writable storage, so its initial value may have interior mutability.
 
-**Module-level variables.** Every thread, every interrupt handler and every signal handler can name a module-level `variable`, and the compiler cannot see all the functions that use it at a given time. The type of a module-level variable must therefore be unanchored ([Section 5.6](#anchors){.xref}), so that nothing stored in it can refer to storage that ends (`H0417`). Checked code may only read a module-level variable and lend it for reading, and only when its type is shareable ([Section 6.8](#concurrency){.xref}). Types such as `atomics.atomic of integer` and `sync.mutex of T` are shareable and change only through their own synchronized functions, which take read loans, so they are the usual types of module-level variables. Assigning a module-level variable, lending it for editing, moving out of it, and any use of one whose type is not shareable require an `unchecked` context ([Section 5.11](#unchecked){.xref}). The rule is the same for variables with `pragma threadlocal` and inside interrupt handlers.
+**Module-level variables.** Every thread, every interrupt handler and every signal handler can name a module-level `variable`, and the compiler cannot see all the functions that use it at a given time. The type of a module-level variable must therefore be unanchored ([Section 5.6](#anchors){.xref}), so that nothing stored in it can refer to storage that ends (`H0417`). Checked code may only read a module-level variable and lend it for reading, and only when its type is shareable ([Section 6.8](#concurrency){.xref}). Types such as `atomics.atomic of integer` and `sync.mutex of T` are shareable and change only through their own synchronized functions, which take read loans, so they are the usual types of module-level variables. Assigning a module-level variable, lending it for editing, moving out of it, and any use of one whose type is not shareable require an `unchecked` context ([Section 5.11](#unchecked){.xref}). The rule is the same for variables with `pragma threadlocal` and inside interrupt handlers, and a loan of a thread-local variable also counts as a loan of a local, because its instance ends with its thread ([Section 6.8](#concurrency){.xref}).
 
 ### Foreign declarations {#foreign-declarations}
 
@@ -425,7 +427,7 @@ A pragma argument is a name, a type name, a literal or one of the reserved words
 | `traphandler` | function | none | The function a freestanding program runs on a trap, with the signature `function never name(diagnostics.trapinfo information)` (`H0323`; [Section 6.13](#traps){.xref}). |
 | `stackcheck` | function | `on` or `off` | Controls the stack limit comparison on targets without guard pages; `off` is an unchecked assertion listed in the audit report. |
 | `test` | function | none | Registers a test for `huros test`; the function is omitted from other builds. |
-| `when` | any declaration | a configuration condition | Includes the declaration only when the condition holds ([Section 6.7](#compile-time){.xref}). |
+| `when` | any declaration, import line | a configuration condition | Includes the declaration or import only when the condition holds ([Section 6.7](#compile-time){.xref}). |
 | `deprecated` | any exported declaration | a string | Uses produce warning `W0901` with the message. |
 | `threadlocal` | module variable | none | One instance of the variable per thread. |
 | `library` | foreign declaration | a string | Links the named library. |
