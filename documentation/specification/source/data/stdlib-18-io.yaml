@@ -44,7 +44,10 @@ types:
     semantics: A reader with a buffer, which reads lines and large blocks efficiently.
   poller:
     declaration: export structure poller
-    semantics: A set of handles to watch for readiness.
+    semantics: A set of handles to watch for readiness. Readiness is reported level-triggered on every system, so `wait` reports a handle in every call for as long as it stays ready.
+  bufferedwriter:
+    declaration: export structure bufferedwriter of (W, A = memory.heapallocator) where W is writer, A is memory.allocator
+    semantics: A writer with a buffer of fixed capacity, which gathers small writes into large ones. Destroying it writes what remains and ignores errors, so a program that must see them calls `flush` first.
   event:
     declaration: |
       export structure event
@@ -206,3 +209,42 @@ functions:
       print("{count}")
     output: |
       0
+  - name: create
+    signature: export function bufferedwriter of (W, A) create(take W sink, take A allocator, unsignedinteger capacity = 65536) from sink, allocator fails A.failure where W is writer, A is memory.allocator
+    semantics: "A buffered writer around `sink`, with a buffer of `capacity` bytes from `allocator`. It is a `writer` through `write` and `flush`: `write` copies into the buffer and writes the buffer to the sink when it is full, and `flush` writes what the buffer holds and flushes the sink."
+    related:
+      - name: write
+        signature: export function unsignedinteger write(edit bufferedwriter of (W, A) sink, view of unsignedinteger8 bytes) fails error where W is writer, A is memory.allocator
+      - name: flush
+        signature: export function flush(edit bufferedwriter of (W, A) sink) fails error where W is writer, A is memory.allocator
+    errors: "`A.failure` when the buffer cannot be allocated; `error` from the sink."
+    complexity: amortized linear in the bytes written
+    allocation: one buffer of `capacity` bytes through `allocator`
+    safety: The writer owns the sink until it is destroyed.
+    imports: [memory]
+    example: |
+      variable output = io.bufferedwriter(io.standardoutput(), memory.heap)
+      ignore(must output.write("buffered\n".bytes))
+      must output.flush()
+    output: |
+      buffered
+  - name: modify
+    signature: export function modify(edit poller events, integer handle, unsignedinteger64 token, interest wanted) fails error
+    semantics: Changes the token and the readiness that `wait` reports for a handle that is being watched; `unwatch` stops watching it, as a program does before it closes the handle.
+    related:
+      - name: unwatch
+        signature: export function unwatch(edit poller events, integer handle) fails error
+    errors: "`notfound` when the handle is not being watched; `error` from the system."
+    complexity: one system call
+    allocation: none
+    safety: none
+    imports: [network]
+    example: |
+      variable events = must io.poller()
+      variable listener = must network.listen(must network.parseaddress("127.0.0.1:0"))
+      must events.watch(listener.handle(), 1, io.interest.readable)
+      must events.modify(listener.handle(), 2, io.interest.both)
+      must events.unwatch(listener.handle())
+      print("watched")
+    output: |
+      watched

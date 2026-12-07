@@ -35,12 +35,20 @@ types:
   directorylisting:
     declaration: export structure directorylisting
     semantics: The entries of a directory, in the order the system returns them. It is `consumable`, not `iterable`, because reading an entry advances the operating system's position; `consume` and `nextowned` yield one `outcome of (directoryentry, io.error)` per entry, and a `for` loop over a listing consumes it.
+  seekorigin:
+    declaration: |
+      export enumeration seekorigin
+          start
+          current
+          end
+    semantics: Where `seek` counts its offset from.
   directoryentry:
     declaration: |
       export structure directoryentry
           export string name
+          export view of unsignedinteger8 rawname
           export entrykind kind
-    semantics: One entry of a directory listing. Its name is fresh text in the result region of the statement that read the entry, which in a `for` loop is the loop body.
+    semantics: One entry of a directory listing. `name` is the entry's name with any bytes that are not valid UTF-8 replaced with U+FFFD, and `rawname` the name's bytes as the system gives them, which on Windows are WTF-8, the encoding of UTF-16 code units that equals UTF-8 for valid text. Both are fresh values in the result region of the statement that read the entry, which in a `for` loop is the loop body.
 functions:
   - name: open
     signature: export function file open(string path, openmode mode) fails io.error
@@ -253,4 +261,63 @@ functions:
       print("{count >= 0}")
     output: |
       true
-
+  - name: seek
+    signature: export function unsignedinteger64 seek(edit file handle, integer64 offset, seekorigin origin) fails io.error
+    semantics: "Moves the file's position to `offset` bytes from the start, from the current position or from the end, and returns the new position counted from the start. `position` returns the position without moving it. `truncate` sets the file's length, cutting it or extending it with zero bytes, and leaves the position where it is."
+    related:
+      - name: position
+        signature: export function unsignedinteger64 position(read file handle) fails io.error
+      - name: truncate
+        signature: export function truncate(edit file handle, unsignedinteger64 length) fails io.error
+    errors: "`invalidinput` when the new position would lie before the start; `error` from the system."
+    complexity: one system call
+    allocation: none
+    safety: none
+    imports: [memory]
+    example: |
+      variable handle = must filesystem.open("seek.txt", filesystem.openmode.writenew)
+      ignore(must handle.write("abcdef".bytes))
+      print("{must handle.position()} {must handle.seek(2, filesystem.seekorigin.start)}")
+      must handle.truncate(3)
+      ignore(move handle)
+      constant contents = must filesystem.readentire("seek.txt", memory.heap)
+      print("{contents.length}")
+      must filesystem.remove("seek.txt")
+    output: |
+      6 2
+      3
+  - name: setreadonly
+    signature: export function setreadonly(string path, boolean readonly) fails io.error
+    semantics: Makes the file at `path` read-only, or writable again, on every system. `setmode` sets the permission bits of POSIX systems directly and reports `unsupported` on systems without them, such as Windows.
+    related:
+      - name: setmode
+        signature: export function setmode(string path, unsignedinteger32 mode) fails io.error
+    errors: "`notfound`, `permissiondenied`, `unsupported` for `setmode` without permission bits, or `error` from the system."
+    complexity: one system call
+    allocation: none
+    safety: none
+    example: |
+      must filesystem.writeentire("locked.txt", "x".bytes)
+      must filesystem.setreadonly("locked.txt", true)
+      must filesystem.setreadonly("locked.txt", false)
+      if target.os != windows
+          must filesystem.setmode("locked.txt", 0o644)
+      must filesystem.remove("locked.txt")
+      print("changed")
+    output: |
+      changed
+  - name: openraw
+    signature: export function file openraw(view of unsignedinteger8 path, openmode mode) fails io.error
+    semantics: As `open`, with the path given as the bytes that the system uses, which on Windows are WTF-8, so that paths that are not valid UTF-8, such as the `rawname` of a directory entry, can be opened.
+    errors: as `open`
+    complexity: one system call
+    allocation: none
+    safety: none
+    example: |
+      must filesystem.writeentire("raw.txt", "r".bytes)
+      variable handle = must filesystem.openraw("raw.txt".bytes, filesystem.openmode.readonly)
+      ignore(move handle)
+      must filesystem.remove("raw.txt")
+      print("opened")
+    output: |
+      opened

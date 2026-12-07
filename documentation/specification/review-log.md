@@ -455,3 +455,26 @@ The reviewer stopped once on a usage limit and was resumed with the same two fil
 | 11 | Non-blocking | 5.11, 8.5, 8.9 | The audit report had no canonical format, so audit hashes could differ between compilers. | The report's byte format and the `audit` hash are defined exactly. |
 
 The strict rebuild passed: 332 pages, 165 code blocks validated, and 46 validator tests.
+
+## Cycle 15
+
+The reviewer stopped once on a usage limit and was resumed with the same two files after the limit reset. The environment did not let it write its report into the review folder, so it returned the report as its answer.
+
+**Verdict:** no sign-off, with 4 blocking and 8 non-blocking findings. The reviewer found no dash characters, no forbidden content, aliases only in their table, every diagnostic code defined, correct line and column numbers in all 22 worked examples, correct target totals, and confirmed every external claim it checked.
+
+| # | Severity | Location | Finding | Resolution |
+|---|---|---|---|---|
+| 1 | Blocking | 5.6, R7, 9.17 | `criticalsection` declared `from body`, which drops the region anchor of a fresh result that the body returns. | The clause was removed. The rule for results without a clause counts a parameter bounded by a function type as containing the type parameters its result mentions, so the result carries the callable's anchors and the caller's region. |
+| 2 | Blocking | 5.10.1 | The facts of `and` and `or` could be read as surviving a later operand that changes a term. | The facts follow the evaluation order: a later operand's removals also remove the earlier operand's facts. A rejected worked example was added. |
+| 3 | Blocking | 1.5, 9.1, 9.23 to 9.26 | The hosted library lacked file seeking, truncation and permissions, child process pipes, environment and directory, a buffered writer, poller changes, and socket shutdown and timeouts. | Checked APIs were added, each with full entries and examples: `seek`, `position`, `truncate`, `setreadonly` and `setmode`; `spawnwith` with `spawnoptions` and the `take` stream functions; `bufferedwriter`; `modify` and `unwatch`, with level-triggered readiness stated; and `shutdown` and `settimeouts`. |
+| 4 | Blocking | 1.2 | "This specification never leaves behaviour undefined" overstated the guarantee. | Replaced by the statement that is true under the assumptions of 5.2. |
+| 5 | Non-blocking | 1.5, 9.24, 9.26 | Names and values that are not valid UTF-8 could be used only through foreign code. | Byte forms were added: `openraw`, `rawname`, `rawarguments` and `rawenvironment`, cited in 1.5. |
+| 6 | Non-blocking | 3.4.2 | The other prelude properties and method calls with type arguments were undefined in 3.4.2. | Both defined. |
+| 7 | Non-blocking | 3.4.3 | `read place` as an argument was not described. | Described. |
+| 8 | Non-blocking | 1.5, 5.10.2 | `checked` and `saturating` were said to need no check. | They need no trap check, and their costs are stated. |
+| 9 | Non-blocking | 5.11, 8.5 | Report fields could be ambiguous, versions were undefined for commit selections, and the hash missed code that reasons rely on in other modules. | Every field is escaped, the version is defined for every selection, and the hash covers the whole package. |
+| 10 | Non-blocking | 6.2 | Destruction of module-level values at exit was unspecified. | They are never destroyed. |
+| 11 | Non-blocking | 4.21.2, 5.5, 8.13 | H0412 disagreed with the layout table, and passing packed fields was unspecified. | Aligned, and copyable values of such fields are passed as copies. |
+| 12 | Non-blocking | 8.4 | Examples that read standard input could block. | Tests and examples run with standard input at its end. |
+
+The strict rebuild passed: 339 pages, 169 code blocks validated, and 46 validator tests.

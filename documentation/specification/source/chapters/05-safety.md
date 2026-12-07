@@ -74,7 +74,7 @@ A **[loan]{.ix}** is temporary access to a place. A read loan permits reading; a
 **Calls.** All arguments of a call are evaluated first, from left to right. Each argument is then passed in one of the following ways.
 
 - In `take` mode, the argument is moved into the callee, or copied when its type is copyable.
-- In `read` mode, an argument of a copyable view, `string`, read loan, `dynamic` or erased function type is copied: the callee receives its addresses, and the call makes no loan of the place that held it. An exclusive value is not copied: it is moved, written `move place`, or **re-lent**, written `edit place`, which gives the callee an editview or edit loan of the same elements or referent for the duration of the call; a receiver of an exclusive type is re-lent without a marker. Any other argument in `read` mode is passed by a read loan of its place.
+- In `read` mode, an argument of a copyable view, `string`, read loan, `dynamic` or erased function type is copied: the callee receives its addresses, and the call makes no loan of the place that held it. An exclusive value is not copied: it is moved, written `move place`, or **re-lent**, written `edit place`, which gives the callee an editview or edit loan of the same elements or referent for the duration of the call; a receiver of an exclusive type is re-lent without a marker. A copyable value read from a field of a `bits` structure, or from a field of a `packed` structure that could not be lent (`H0412`), is passed as a copy. Any other argument in `read` mode is passed by a read loan of its place.
 - In `edit` mode, the argument is passed by an edit loan of its place.
 
 The loans of a call are created after all arguments are evaluated, immediately before control enters the callee, and end when it returns unless the result depends on them. Two arguments of one call may not overlap if either is passed in `edit` mode or re-lent; this includes a view coerced from the same value (`H0404`).
@@ -103,7 +103,7 @@ The anchors of a value keep it valid: as long as a value is live, every loan in 
 - `from p.f` names a field of a parameter that holds a view or a read loan. The result may refer to what that field refers to, but not into the parameter itself. At a call, the result's anchor set is the anchor set of the argument, without the loan of the argument. Because the call's loan is dropped, the field must give no mutable access: its type is a `string`, a view, a read loan, a `dynamic` value, an erased function value, or a structure, tuple or optional of these. For a field that holds an editview, an edit loan or any other exclusive value, `from p` is written instead, so the result keeps the call's loan of the argument (`H0420`).
 - Several sources are separated by commas, and the result's anchor set is their union.
 - When p is a `take` parameter, `from p` means that the result may contain the value of p or parts of it, as a constructor that stores its argument does, and the result's anchor set is the anchor set of that value. A view into p's own storage is still a loan of a local of the function and is rejected (`H0407`).
-- Without a `from` clause, the result's anchor set contains the static anchor; the region of the calling statement, when the result is **fresh**, that is, created in the result region during the call; and, for each type parameter that occurs in the result type, the anchor sets of the arguments whose parameter types contain that type parameter. The last part lets a generic function such as `collections.list.pop` return an element that carries the anchors of the elements the container held, without depending on the loan of the container. A function with a `from` clause cannot return a fresh value, so the caller never mistakes region storage for storage that lives as long as an argument.
+- Without a `from` clause, the result's anchor set contains the static anchor; the region of the calling statement, when the result is **fresh**, that is, created in the result region during the call; and, for each type parameter that occurs in the result type, the anchor sets of the arguments whose parameter types contain that type parameter, where a parameter whose type is a type parameter bounded by a function type counts as containing every type parameter that its bound's result type mentions. The last part lets a generic function such as `collections.list.pop` return an element that carries the anchors of the elements the container held, without depending on the loan of the container, and lets a function such as `hardware.criticalsection` return the result of calling its parameter, which carries that callable's anchors and may be fresh. A function with a `from` clause cannot return a fresh value, so the caller never mistakes region storage for storage that lives as long as an argument.
 
 The body of the function is checked against its header: returning a value whose anchors are not covered by the clause or by the rule for functions without one, including a fresh value from a function that has a clause, is error `H0415`, and returning a value that depends on a local of the function is error `H0407`. A `from` clause in an exported function may name only exported fields. The standard library is checked by the same rules, so no library signature promises less than its body does.
 
@@ -187,7 +187,7 @@ Liveness is computed backward over the graph and the other components forward, t
 | R4 Lend for reading | The place is full and no live edit loan overlaps it. | `H0403` |
 | R5 Lend for editing | The place is full and mutable, and no live loan overlaps it, where a range of elements overlaps every element and range that shares an element with it. | `H0402`, `H0403`, `H0409` |
 | R6 Call | Arguments satisfy R3, R4 or R5 for their modes; no two arguments overlap if either is in `edit` mode, and no edit loan of the call overlaps a loan held by another argument's value. The result's anchors are those given in [Section 5.6](#anchors){.xref}. The edited places of the call are the places passed in `edit` mode or re-lent and every place that an argument value of any mode, or the callee, can edit through an edit loan it holds, directly or inside another value, which includes every variable that a closure among them captures for editing. Every root of each edited place gains the anchors of every argument value and of the callee, except an edit loan of the root, or of a part of it, that is the call's only edit access to the root, and except when the root's type is unanchored. Nothing needs to be recorded for places with interior mutability, whose contents are unanchored ([Section 5.6](#anchors){.xref}). | `H0404` |
-| R7 Return | With a `from` clause, the returned value's anchors are static or covered by the clause; without one, they are static, the caller's region, or the contents of parameters whose types contain a type parameter that occurs in the result type. They never include a loan of a local, including the storage of any parameter, whatever its mode and however it received its argument, a variable that a closure captured by ownership, and a thread-local variable, nor the loan of a parameter that the clause does not name, which is the loan the caller made of its argument. | `H0407`, `H0415` |
+| R7 Return | With a `from` clause, the returned value's anchors are static or covered by the clause; without one, they are static, the caller's region, or the contents of parameters whose types contain a type parameter that occurs in the result type, counting a parameter of a type parameter bounded by a function type whose result type mentions it. They never include a loan of a local, including the storage of any parameter, whatever its mode and however it received its argument, a variable that a closure captured by ownership, and a thread-local variable, nor the loan of a parameter that the clause does not name, which is the loan the caller made of its argument. | `H0407`, `H0415` |
 | R8 Store | Storing a value into a place, and adding anchors to it by R6, adds the anchors to the anchor set of every root of the place. When a root is a parameter or a variable captured by a loan, the anchors may not include a loan of a local or the loan of a parameter, because the place outlives both; the storage of a parameter, a variable that a closure captured by ownership and a thread-local variable count as locals. | `H0416` |
 | R9 Destroy | When a place is destroyed, no live loan overlaps it. | `H0405` |
 | R10 Region | Every root of a place whose anchor set contains a region anchor is a local declared inside the owner of that region value, and the owner lies within the innermost loop body around the allocation. | `H0408` |
@@ -232,7 +232,7 @@ Goal G1 asks that the hardware be the only speed limit; goal G2 asks that no acc
 The compiler proves indices and arithmetic safe with **[flow facts]{.ix data-term="flow facts"}**: constraints of the form `a - b <= c`, where c is an integer constant and a and b are **terms**: zero, an integer local variable or parameter, or the length of an array, view or string that is a local variable or parameter. A set of facts is kept closed under transitivity. Facts are generated, removed and combined by the following rules, in the order of evaluation of the program, so every conforming compiler proves exactly the same accesses.
 
 - **Ranges.** A term of an integer type lies within the range of its type; every length is at least zero and at most the maximum of `unsignedinteger`.
-- **Conditions.** A condition `a < b`, `a <= b`, `a > b` or `a >= b`, where each side is a term plus an optional integer constant, adds its constraint where it holds and the negated constraint where it does not, such as `a - b <= -1` where `a < b` holds and `b - a <= 0` where it does not. `a == b` adds the two constraints `a - b <= 0` and `b - a <= 0` where it holds and nothing where it does not, and `a != b` adds nothing where it holds and those two constraints where it does not, since an inequality is not a difference constraint; the one exception is that where `a == 0` does not hold, or `a != 0` holds, for an unsigned a, `a >= 1` holds. `p and q` adds the facts of both operands where it holds, `p or q` adds the negations of both where it does not, and `not p` exchanges the two. Conditions of other forms, and the cases of a `match`, add no facts.
+- **Conditions.** A condition `a < b`, `a <= b`, `a > b` or `a >= b`, where each side is a term plus an optional integer constant, adds its constraint where it holds and the negated constraint where it does not, such as `a - b <= -1` where `a < b` holds and `b - a <= 0` where it does not. `a == b` adds the two constraints `a - b <= 0` and `b - a <= 0` where it holds and nothing where it does not, and `a != b` adds nothing where it holds and those two constraints where it does not, since an inequality is not a difference constraint; the one exception is that where `a == 0` does not hold, or `a != 0` holds, for an unsigned a, `a >= 1` holds. `and` and `or` decide their operands in order, so their facts follow the control flow: in `p and q`, q is analysed from the facts where p holds, every action in q that removes facts about a term, such as an assignment, an edit loan or a move, removes them from what p contributed as well, and where `p and q` holds the facts are what remains after q together with the facts of q ([Section 5.12](#example-condition-order){.xref}). `p or q` is analysed the same way from the negation of p, and where it does not hold the facts are what remains of that negation after q together with the negation of q. `not p` exchanges the two. Conditions of other forms, and the cases of a `match`, add no facts.
 - **Constants and copies.** Initializing or assigning x with a compile-time constant k replaces the facts about x with `x - zero <= k` and `zero - x <= -k`. Assigning `x = y + c` or `x = y - c`, where y is a term other than x and c is a constant, replaces the facts about x with the two facts that fix `x - y` at c or at minus c.
 - **Increments.** Assigning `x = x + c` or `x = x - c`, including `x += c` and `x -= c`, shifts every fact about x by c.
 - **Other changes.** Any other assignment to x removes the facts about x, and so does naming x in an `output` or `inputoutput` operand of `assembly`, which writes it. So do creating an edit loan of x, which includes passing it in `edit` mode, `for edit` over it and capturing it in a closure for editing, and moving out of x. For an array, view or string local, the same actions remove the facts about its length.
@@ -264,7 +264,7 @@ Every residual check branches to a cold trap path, so in the common case it cost
 
 - `huros check --report checks` lists every residual check with its location, kind, and the fact that was missing ([Section 8.5](#tool-check){.xref});
 - `pragma checks forbid` turns every residual check of the listed kinds in a function, block or module into error `H0701`, so code that must contain none is verified to contain none;
-- `wrapping`, `saturating` and `checked` state a different arithmetic intention explicitly and need no check.
+- `wrapping`, `saturating` and `checked` state a different arithmetic intention explicitly and need no trap check; `saturating` costs a comparison or conditional move and `checked` a branch per operation.
 
 ### Reaching the hardware without leaving the guarantee {#raw-capability}
 
@@ -306,7 +306,7 @@ Reinterpreting the bits of a value is checked when both types are **[plain]{.ix}
 **Audit surface.** Every unchecked construct is visible to tools:
 
 - each `unchecked` block states its reason as a string literal, and an `unchecked function` must document its preconditions with a `safety` field (`H0806`);
-- `huros check --report unchecked` lists every unchecked block, unchecked function, foreign declaration and assumption pragma in the package and its dependencies, and every linker script or start-up code that replaces the support package's (`build.linkerscript`, `build.startup = "none"`), since the memory map and start-up code are part of what the guarantee rests on. It gives the package, file, line and reason of each, and the SHA-256 hash of the source of the module that contains it, in the format that [Section 8.5](#tool-check){.xref} defines. The hash covers the whole module that contains the construct, because a reason may depend on any of the module's code, such as a comparison just before the block or the functions that maintain an invariant of private fields;
+- `huros check --report unchecked` lists every unchecked block, unchecked function, foreign declaration and assumption pragma in the package and its dependencies, and every linker script or start-up code that replaces the support package's (`build.linkerscript`, `build.startup = "none"`), since the memory map and start-up code are part of what the guarantee rests on. It gives the package, file, line and reason of each, and the content hash of the whole package that contains it, in the format that [Section 8.5](#tool-check){.xref} defines. The hash covers the whole package, because a reason may depend on any of its code, such as a comparison just before the block, the functions that maintain an invariant of private fields, or an imported function that guarantees an index bound;
 - the manifest field `build.unchecked = "deny"` makes every unchecked construct in the package an error (`H0802`);
 - a dependency entry may set `unchecked = "deny"`, which fails the build if the dependency contains unchecked code, or `audit = "sha256:..."`, which fails the build with `H0807` if the dependency's unchecked report no longer matches the recorded hash, so a changed unchecked block in a dependency is never accepted without review.
 
@@ -1409,6 +1409,58 @@ function integer increases(view of integer values)
         if values[index] > values[index - 1]
             count += 1
     return count
+```
+
+### A fact that a later operand removes {#example-condition-order}
+
+The facts of a condition follow its evaluation, so a comparison stops proving an access once a later operand of `and` lends the compared local for editing ([Section 5.10.1](#flow-facts){.xref}).
+
+```huros-reject
+function boolean advance(edit unsignedinteger position)
+    position += 1000
+    return true
+
+pragma checks forbid bounds
+function integer peek(view of integer values)
+    variable unsignedinteger index = 0
+    if index < values.length and advance(edit index)
+        return values[index]
+    return 0
+```
+
+```diagnostic
+error H0701 in peek.huros at line 9, column 16
+  this index needs a run-time bounds check, which pragma checks forbid does not allow
+
+   5 | pragma checks forbid bounds
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ run-time bounds checks are forbidden in peek
+   8 |     if index < values.length and advance(edit index)
+     |                                          ^^^^^^^^^^ lent for editing after the test
+   9 |         return values[index]
+     |                ^^^^^^^^^^^^^ no fact bounds index here
+
+  why: the edit loan removes the fact that the comparison added
+  help: compare index after the call that changes it
+```
+
+```huros
+function boolean advance(edit unsignedinteger position)
+    position += 1000
+    return true
+
+pragma checks forbid bounds
+function integer peek(view of integer values)
+    variable unsignedinteger index = 0
+    if advance(edit index) and index < values.length
+        return values[index]
+    return 0
+
+function main()
+    print("{peek([7])}")
+```
+
+```output
+0
 ```
 
 ### An overflow at run time {#example-overflow}

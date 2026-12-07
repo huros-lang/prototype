@@ -1,7 +1,7 @@
 name: network
 layer: hosted
 availability: hosted targets with sockets; on WASI version 0.2 and later through its socket interfaces
-depends: [io, memory, collections]
+depends: [io, memory, collections, time]
 summary: Internet addresses, TCP listeners and streams, UDP sockets and name resolution.
 description: |
   Sockets close themselves when destroyed. They block by default; `setnonblocking` together with `io.poller` gives event-driven servers. Failures are reported as `io.error`.
@@ -21,6 +21,13 @@ types:
   tcplistener:
     declaration: export structure tcplistener
     semantics: A listening TCP socket.
+  shutdownmode:
+    declaration: |
+      export enumeration shutdownmode
+          reading
+          writing
+          both
+    semantics: Which directions of a connection `shutdown` ends.
   tcpstream:
     declaration: export structure tcpstream
     semantics: A connected TCP socket; it implements `io.reader` and `io.writer`.
@@ -212,3 +219,24 @@ functions:
       print("{addresses.length > 0}")
     output: |
       true
+  - name: shutdown
+    signature: export function shutdown(edit tcpstream connection, shutdownmode how) fails io.error
+    semantics: "Ends reading, writing or both directions of a connection; after writing ends, the peer reads the end of the stream. `settimeouts` limits how long a read or a write may wait, after which it fails with `timedout`; `none` waits without a limit."
+    related:
+      - name: settimeouts
+        signature: export function settimeouts(edit tcpstream connection, optional of time.duration reading, optional of time.duration writing) fails io.error
+    errors: "`error` from the system."
+    complexity: one system call
+    allocation: none
+    safety: none
+    imports: [time]
+    example: |
+      variable listener = must network.listen(must network.parseaddress("127.0.0.1:0"))
+      variable client = must network.connect(listener.localaddress())
+      variable server = must listener.accept()
+      must client.settimeouts(time.milliseconds(500), none)
+      must client.shutdown(network.shutdownmode.writing)
+      variable buffer = array of (unsignedinteger8, 4) (0)
+      print("{must server.readinto(edit buffer)}")
+    output: |
+      0

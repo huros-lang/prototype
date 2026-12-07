@@ -35,6 +35,8 @@ function string sizename(integer bytes)
 
 **Traps.** When a program traps, no cleanup function and no deferred statement runs; the operating system reclaims the process's resources ([Section 6.13](#traps){.xref}).
 
+**Module-level values.** Module-level variables and constants are never destroyed: when `main` returns, the process ends without running their cleanup functions, so a thread that is still running, such as a detached one, never sees one destroyed.
+
 ## Error handling {#errors}
 
 Errors are values. A function that can fail declares the error type with `fails`; any type may be an error type, and an enumeration is the usual choice. `fail expression` ends the function with that error. There are no exceptions, and no unwinding tables are generated. (G1, G3)
@@ -172,7 +174,7 @@ The properties are derived as follows.
 
 | Types | Sendable when | Shareable when |
 |---|---|---|
-| `collections.list`, `map`, `set`, `deque`, `priorityqueue`, `fixedlist`, `pool`; `memory.box`; `memory.uninitialized`; `strings.text`; `io.bufferedreader` | all type arguments are sendable | all type arguments are shareable |
+| `collections.list`, `map`, `set`, `deque`, `priorityqueue`, `fixedlist`, `pool`; `memory.box`; `memory.uninitialized`; `strings.text`; `io.bufferedreader`, `io.bufferedwriter` | all type arguments are sendable | all type arguments are shareable |
 | `memory.cell` | `T` is sendable | never, since it changes through read loans |
 | `memory.arena` | always | never, since it allocates through read loans |
 | `memory.shared` | never | never |
