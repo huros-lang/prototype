@@ -450,6 +450,8 @@ def render_function_entry(module: dict, entry: dict, catalog: dict, known: set[s
     output = ""
     if entry.get("output"):
         output = highlight.render_block("output", entry["output"].rstrip("\n"))
+    if entry.get("stderr"):
+        output += highlight.render_block("stderr", entry["stderr"].rstrip("\n"))
     related = related_signatures(entry, f"stdlib {module['name']}.{entry['name']}")
     related_html = ""
     if related:

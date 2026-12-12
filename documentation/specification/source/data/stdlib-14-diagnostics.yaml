@@ -26,13 +26,15 @@ types:
 functions:
   - name: log
     signature: export function log(level severity, string message)
-    semantics: Writes the severity and the message as one line to standard error. Lines from different threads are never interleaved.
+    semantics: Writes one line to standard error, under the lock that `printerror` takes, so lines from different threads are never interleaved. The line is the name of the severity as `level` declares it, a colon, a space and the message, followed by a line feed. In the message every backslash is written as two backslashes and every line feed as a backslash followed by `n`, so one call always writes one line and the message can be recovered from it.
     errors: none; write errors are ignored, as for `printerror`
     complexity: linear in the message length
     allocation: none
     safety: none
     example: |
       diagnostics.log(diagnostics.level.warning, "disk almost full")
+    stderr: |
+      warning: disk almost full
   - name: backtrace
     signature: export function string backtrace()
     semantics: The current call stack as text, one frame per line, with function names and source locations when debug information is present.
@@ -54,3 +56,5 @@ functions:
     safety: none
     example: |
       diagnostics.debugprint([1, 2, 3])
+    stderr: |
+      [1, 2, 3]

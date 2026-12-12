@@ -80,6 +80,8 @@ functions:
       ignore(move input)
     output: |
       direct
+    stderr: |
+      to standard error
   - name: readinto
     signature: export function unsignedinteger readinto(edit stream source, editview of unsignedinteger8 buffer) fails error
     semantics: Reads available bytes into `buffer` and returns how many; zero at the end of input.

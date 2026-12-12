@@ -131,7 +131,7 @@ huros test --target thumbv7em-none-eabihf --profile small
 | Report | Contents |
 |---|---|
 | `checks` | Every residual run-time check: location, kind (`bounds`, `overflow`, `division`, `shift`, `slice`, `region`, `stack` or `must`) and the fact that would have discharged it. |
-| `unchecked` | Every unchecked block, unchecked function, foreign declaration and assumption pragma in the package and its dependencies, and every replaced linker script or start-up code. The report is UTF-8 text with one line per item, ordered by package, file path and line. A line gives, separated by tab characters: the package; its version, which is the selected release, or the full commit hash for a dependency selected by tag, branch or commit; the file path relative to the package root; the line number; the kind of item; the content hash of the whole package as the lockfile records it ([Section 8.12](#lockfile){.xref}); and the reason or `safety` text. In every field a backslash is written `\\`, a tab `\t` and a line feed `\n`, so a line can always be split back into its fields. The `audit` value of a dependency is the SHA-256 hash of that dependency's lines, each ended by one line feed ([Section 8.9](#dependencies){.xref}). |
+| `unchecked` | Every unchecked block, unchecked function, foreign declaration and assumption pragma in the package and its dependencies, and every replaced linker script or start-up code. The report is UTF-8 text with one line per item, ordered by package, file path and line. A line gives, separated by tab characters: the package; its version, which is the selected release, or the full commit hash for a dependency selected by tag, branch or commit; the file path relative to the package root; the line number; the kind of item; the content hash of the whole package ([Section 8.11](#dependencies){.xref}), which for a git dependency is the hash that the lockfile records; and the reason or `safety` text. In every field a backslash is written `\\`, a tab `\t` and a line feed `\n`, so a line can always be split back into its fields. The `audit` value of a dependency is the SHA-256 hash of that dependency's lines, each ended by one line feed ([Section 8.9](#dependencies){.xref}). |
 | `layout` | The size, alignment and field offsets of every type, for each target compiled. |
 | `timings` | Time spent in each compiler phase. |
 
@@ -335,15 +335,29 @@ A dependency is a **[package]{.ix}** in a git repository on any host, or in a lo
 
 **Identity.** A package is identified by its repository address, written as a URL with scheme and host in lowercase and a trailing `.git` removed, so that `user@host:path` is identified as `ssh://user@host/path`, together with its directory within the repository and its compatibility line. Integrity does not depend on the transport: the content hash in the lockfile is checked on every fetch, so an address over `http` or `git` is trusted only on the first fetch, before the lockfile records its hash.
 
-**Integrity.** For every package, the lockfile records the commit and a SHA-256 hash of the package's contents, computed over its files sorted by path, each with its path, mode and bytes, excluding the `.git` and `compiled` directories. Every fetch recomputes the hash; a mismatch is error `H1005` and nothing is built. The content hash, not the commit hash alone, is the integrity check, so the guarantee does not depend on the hash algorithm the git host uses.
+**Integrity.** For every package fetched from a git repository, the lockfile records the commit and the package's content hash. Every fetch, and every build from a vendored copy, recomputes the hash; a mismatch is error `H1005` and nothing is built. The content hash, not the commit hash alone, is the integrity check, so the guarantee does not depend on the hash algorithm the git host uses.
 
-**Cache, offline and vendored operation.** Fetched repositories are kept in a per-user cache, `HUROS_CACHE` or a `huros` directory in the user's cache directory, keyed by URL and content hash. With `--offline`, only the cache and the `vendor` folder are used, and a missing package is error `H1006`. `huros fetch --vendor` copies every dependency into `vendor/NAME-SELECTION/` in the source root, where SELECTION is the selected release for a version request, the tag for a tag, and the first twelve hexadecimal digits of the commit for a branch or commit; a dependency in a local directory is not copied, since it is already part of the source tree or the machine; when that folder exists, builds use it, verify it against the lockfile, and never access the network.
+**Content hash.** The **[content hash]{.ix}** of a package is `sha256:` followed by the 64 lowercase hexadecimal digits of the SHA-256 hash of one byte string built from the package's files.
+
+- For a git dependency, the files are the regular files of the selected commit's tree below the package's directory, with the bytes git stores for them, before any conversion of line endings or other filter. For the root package, a path dependency and a vendored copy, they are the regular files below the package's directory on disk, so a checkout that converts line endings changes the root package's hash, though never the hash that its dependents compute from the commit.
+- Each file is named by its path relative to the package's directory, in UTF-8, with `/` between components, and the files are taken in the order of these paths, compared byte by byte.
+- For each file, the string holds its path, a zero byte, its size in bytes as an eight-byte unsigned integer in little-endian order, and its bytes.
+- Every directory named `.git`, and the directories `compiled` and `vendor` directly in the package's directory, are left out, and so are git submodules, which are never fetched. The mode of a file is not part of the hash, because no file of a package is ever executed (see below).
+- A package that contains a symbolic link, or a path that is not valid UTF-8, is error `H1008`, since neither could be hashed in the same way on every system.
+
+For a package whose only files are `huros.toml`, with the three lines `[package]`, `name = "hello"` and `version = "1.0.0"`, and `source/main.huros`, with the line `function main()` and a line that indents `print("hello")` by four spaces, every line ended by a line feed, the files are 43 and 35 bytes long, the string is 123 bytes long, and the content hash is:
+
+```text
+sha256:8f46a10da0417f288605f7d9b22dd26adb55fe21d0f121adac2dcb060bbcb44f
+```
+
+**Cache, offline and vendored operation.** Fetched repositories are kept in a per-user cache, `HUROS_CACHE` or a `huros` directory in the user's cache directory, keyed by URL and content hash. With `--offline`, only the cache and the `vendor` folder are used, and a missing package is error `H1006`. `huros fetch --vendor` copies every dependency into `vendor/NAME-SELECTION/` in the source root, where SELECTION is the selected release for a version request, the tag for a tag, and the first twelve hexadecimal digits of the commit for a branch or commit; a dependency in a local directory is not copied, since it is already part of the source tree or the machine. It also writes `vendor/.gitattributes` with the line `* -text -filter -ident -working-tree-encoding`, which turns off every conversion that git can apply when it stores or checks out the vendored files, so their content hashes are the same on every system. When the folder exists, builds use it, verify it against the lockfile, and never access the network.
 
 **No code at fetch or build time.** Fetching and compiling never run code from a dependency: there are no build scripts, compile-time evaluation cannot perform input or output beyond `embedfile` within the package, and git submodules are not fetched. Credentials for private repositories come from the user's git configuration.
 
 ## The lockfile {#lockfile}
 
-`huros fetch`, and any command that has to resolve dependencies, writes `huros.lock` in the source root. It is TOML and is meant to be committed with the sources.
+`huros fetch`, and any command that has to resolve dependencies, writes `huros.lock` in the source root. It is TOML and is meant to be committed with the sources. It records, for every package in the dependency graph other than the root package, the revision that resolution selected and the content hash that every fetch verifies; which packages depend on which is not recorded, because it follows from the manifests at those revisions, which the content hashes cover.
 
 ```lock
 # Written by huros fetch. Edit the manifest instead of this file.
@@ -351,24 +365,47 @@ version = 1
 
 [[package]]
 name = "textformat"
-source = "git+https://example.org/huros/textformat.git"
+source = "git+https://example.org/huros/textformat"
 line = "2"
 requested = "2.1"
 selected = "2.1.0"
 commit = "9b8e1f0c2d4a6b8c0e2f4a6c8e0b2d4f6a8c0e2f"
 content = "sha256:5d1e0c2b6f0a9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d"
-dependencies = ["unicodetables 2"]
 
 [[package]]
-name = "unicodetables"
-source = "git+https://example.org/huros/unicodetables.git"
-line = "2"
-requested = "2.0"
-selected = "2.0.0"
+name = "codecs"
+source = "git+https://example.org/huros/tools"
+directory = "codecs"
+line = "1"
+requested = "1.0"
+selected = "1.0.3"
 commit = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d"
 content = "sha256:0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
-dependencies = []
+
+[[package]]
+name = "shared"
+source = "path+../shared"
+line = "0.3"
 ```
+
+| Field | Type | Present | Meaning |
+|---|---|---|---|
+| `version` | integer | always | The format of the file; this specification defines format 1. |
+| `package` | array of tables | when the root package has dependencies | One table for every package in the graph other than the root package. |
+| `package.name` | string | always | The package's own name, `package.name` in its manifest. It helps readers and does not identify the package. |
+| `package.source` | string | always | `git+` followed by the repository address in the form that identifies the package ([Section 8.11](#dependencies){.xref}), or `path+` followed by the path of a local package relative to the root package's source root, with `/` between components. |
+| `package.directory` | string | when a git package is not at the root of its repository | The package's directory within the repository, with `/` between components. |
+| `package.line` | string | always | The compatibility line of the version in the package's manifest at the selected revision. |
+| `package.requested` | string | for a version request | The highest minimum version requested anywhere in the graph. |
+| `package.selected` | string | for a version request | The selected release. |
+| `package.tag` | string | for a tag | The tag. |
+| `package.branch` | string | for a branch | The branch whose head was resolved. |
+| `package.commit` | string | for a git package | The full hash of the selected commit. |
+| `package.content` | string | for a git package | The content hash of the package at that commit ([Section 8.11](#dependencies){.xref}). |
+
+`source`, `directory` and `line` together are the package's identity, so no two entries agree in all three. A git package selected by a commit has none of `requested`, `selected`, `tag` and `branch`, and a package in a local directory has only `name`, `source` and `line`: its files are part of the developer's tree, are never fetched, and so have nothing to verify.
+
+The file has one canonical text, so every conforming tool writes the same bytes for the same graph: the comment line and `version = 1` as in the example, then the package tables ordered by `source`, then `directory`, with an absent directory first, then `line`, each compared byte by byte. Each table follows a blank line and writes its fields in the order of the table above, one per line, as `key = value` with TOML basic strings, and every line ends with a line feed.
 
 When the lockfile exists and agrees with the manifests, commands use it as is. When a manifest adds, removes or changes a dependency, only the affected part of the graph is resolved again and the lockfile is updated, unless `--locked` is given, in which case the command fails with `H1007`. `huros fetch --update` resolves every branch dependency again and reports newer releases available in each compatibility line; `huros fetch --update NAME` raises the manifest request of NAME to the newest release in its line and resolves again.
 
@@ -443,7 +480,7 @@ Every code that this specification assigns is listed below. Codes beginning with
 | `H0405` | A place destroyed while a loan of it is live. |
 | `H0406` | A place moved while a loan of it is live. |
 | `H0407` | A returned value that depends on a local. |
-| `H0408` | A value in the result region that would outlive its owner, by reaching a place rooted in a parameter, a captured variable or a local outside the loop body that created it; or an allocation when the region is disabled. |
+| `H0408` | A value in the result region that would outlive its owner, by reaching a place rooted in a parameter, a captured variable or a local outside the loop body that created it, or by being returned or reported from a function with `pragma region`; an allocation when the region is disabled, in GPU kernel code or in a BPF program; or, in handler code, an allocation or a call through a function value or a `dynamic` value. |
 | `H0409` | An assignment or edit loan of a place that is not mutable. |
 | `H0410` | A value moved in an earlier loop iteration and not assigned again. |
 | `H0411` | A move out of an element, or out of a field of a value whose type has a cleanup function. |
@@ -482,9 +519,10 @@ Every code that this specification assigns is listed below. Codes beginning with
 | `H1002` | An unknown manifest field. |
 | `H1003` | An invalid value in a manifest field. |
 | `H1004` | Dependency requests that cannot be satisfied together. |
-| `H1005` | A fetched package whose content hash differs from the lockfile. |
+| `H1005` | A fetched or vendored package whose content hash differs from the lockfile. |
 | `H1006` | A package missing from the cache and the `vendor` folder while offline. |
 | `H1007` | A lockfile that would change when `--locked` is given. |
+| `H1008` | A package that contains a symbolic link or a file path that is not valid UTF-8. |
 | `W0101` | An identifier that differs from a reserved word only in letter case. |
 | `W0102` | An identifier that has the form of a sized type name with an invalid width, such as `int1`. |
 | `W0205` | A declaration that shadows a prelude name. |

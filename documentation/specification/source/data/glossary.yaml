@@ -47,6 +47,8 @@ terms:
     definition: A target without an operating system.
   - term: fresh value
     definition: A value created in a result region during a call and returned to the caller.
+  - term: handler code
+    definition: An interrupt handler without `pragma region`, together with every function it reaches through direct calls without passing through a function with `pragma region`; it may not allocate in the result region or call through a function value or a `dynamic` value.
   - term: hosted target
     definition: A target with an operating system.
   - term: interface
@@ -82,7 +84,7 @@ terms:
   - term: residual check
     definition: A run-time check the compiler could not discharge with flow facts; listed by `huros check --report checks`.
   - term: result region
-    definition: A per-thread stack of memory that holds values of run-time size returned from functions; each value's storage is released when its owner ends.
+    definition: A per-thread stack of memory that holds values of run-time size returned from functions; each value's storage is released when its owner ends. A function with `pragma region` runs with a region of its own in its stack frame.
   - term: root
     definition: Of a place, a local, parameter or captured variable whose value a write to the place can change; a place reached through a loan or editview is also rooted in the places that loan was taken from.
   - term: sendable

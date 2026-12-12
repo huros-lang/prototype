@@ -78,6 +78,10 @@ function main()
 odd
 ```
 
+```stderr
+a note on standard error
+```
+
 The second program uses the value builtins and the members of sequences and optionals.
 
 ```huros

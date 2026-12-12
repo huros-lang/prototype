@@ -4,7 +4,7 @@ availability: every target; `securebytes`, `hashkey` and `seeded` need a hosted 
 depends: [hashing]
 summary: A seedable pseudo-random generator, uniform ranges, shuffling, and operating-system entropy.
 description: |
-  `generator` is xoshiro256** seeded through SplitMix64. It is fast and reproducible from its seed, and it is not suitable for cryptography; `securebytes` provides randomness for keys and tokens from the operating system: `getrandom` on Linux and Android, `getentropy` on the BSDs and Apple systems, `BCryptGenRandom` on Windows and `random_get` on WASI.
+  `generator` is xoshiro256** seeded through SplitMix64. It is fast and reproducible from its seed, and it is not suitable for cryptography; `securebytes` provides randomness for keys and tokens from the operating system, and `hashkey` and `seeded` take theirs from the same source: `getrandom` on Linux, Android, illumos, Solaris and Cygwin; `getentropy` on the BSDs and Apple systems, and on Emscripten, whose runtime fills it from the host's cryptographic random source; `BCryptGenRandom` on Windows; `random_get` of `wasi_snapshot_preview1` on WASI 0.1; and `get-random-bytes` of the `wasi:random/random` interface on WASI 0.2 and 0.3. The library repeats a call until the request is filled, asking `getentropy` for at most 256 bytes and `getrandom` on Solaris for at most 1024 bytes at a time, the largest requests that every release of those systems accepts, and calling `get-random-bytes` again when the WASI 0.3 version returns fewer bytes than it asked for, which that version allows.
 types:
   generator:
     declaration: export structure generator

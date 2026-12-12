@@ -478,3 +478,22 @@ The reviewer stopped once on a usage limit and was resumed with the same two fil
 | 12 | Non-blocking | 8.4 | Examples that read standard input could block. | Tests and examples run with standard input at its end. |
 
 The strict rebuild passed: 339 pages, 169 code blocks validated, and 46 validator tests.
+
+## Cycle 16
+
+The reviewer stopped twice on usage limits, once on the five-hour limit and once on the weekly limit, and was resumed with the same two files after each reset. The environment did not let it write its report into the review folder, so it returned the report as its answer.
+
+**Verdict:** no sign-off, with 2 blocking and 6 non-blocking findings. The reviewer found no dash characters and no forbidden content, matched all 118 target identifiers apart from the two documented corrections, found the status totals consistent, checked the stated output of every example of the prelude and 16 library modules by hand, and confirmed every external claim it checked.
+
+| # | Severity | Location | Finding | Resolution |
+|---|---|---|---|---|
+| 1 | Blocking | 1.5, 5.7, 7.11, B | The conflict row for regions on threads that foreign code created let G6 win over G1: the runtime created a region on the first fresh value, an implicit allocation with work at thread exit, reachable even from signal handlers. | G1 wins. Such a thread has no region and an allocation on it traps with `T0005`. The new `pragma region n` gives a function a region of n bytes in its own stack frame for the duration of each call, which serves callbacks and handlers at a stated cost of two loads and four stores per call. |
+| 2 | Blocking | 5.7, 6.12, 7.5, B | Region use in interrupt and signal handlers relied on an order of top updates that the optimizer is free to change. | No handler allocates in the region of the code it interrupts. Handler code, an interrupt handler without `pragma region` and what it calls directly, may neither allocate in the region nor call through function or `dynamic` values (`H0408`), and asynchronous foreign callbacks carry the same rule in their obligation. A handler with `pragma region` saves and restores the top and the limit exactly, so the interrupted code needs no fence, ordering or masking. I3, the soundness outline and Appendix B were updated. |
+| 3 | Non-blocking | 5.7, 5.10.2, 9.2 | The limit comparison could wrap around for a huge size. | The test compares the padding and the size with the limit minus the top, which cannot wrap, and the cost and the `regionview` entry say so. |
+| 4 | Non-blocking | 8.5, 8.11, 8.12 | The content hash and the lockfile were not specified to the byte. | The hash input is defined exactly, with git blob bytes for git packages, no file modes, `H1008` for symbolic links and paths that are not UTF-8, and a test vector computed two independent ways. Vendored folders get a `.gitattributes` that turns off git's conversions. The lockfile has a field table, a form for path dependencies and one canonical text. |
+| 5 | Non-blocking | 9.2, 9.19, 9.23 | Four examples wrote to standard error without showing it, and the log line format was undefined. | Each shows a Standard error block, and the log line format is defined. |
+| 6 | Non-blocking | 10.2 | `binary_size` measured a stripped executable with debug information. | It measures each executable as built and after `llvm-strip --strip-all`, with section sizes from `llvm-size -A`. |
+| 7 | Non-blocking | 10.2, 7.11 | `peak_memory_usage` relied on an undefined region high-water report. | Removed; the resident set size already includes the touched region pages. |
+| 8 | Non-blocking | 9.14 | Randomness sources were missing for illumos, Solaris, Cygwin and Emscripten, and WASI versions were not separated. | Every hosted system has its source, WASI 0.1, 0.2 and 0.3 are given separately, and the request limits of `getentropy` and Solaris `getrandom` and the short reads of WASI 0.3 are handled. |
+
+The strict rebuild passed: 342 pages, 172 code blocks validated, and 46 validator tests.
