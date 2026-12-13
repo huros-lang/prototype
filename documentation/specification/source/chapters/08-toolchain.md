@@ -488,7 +488,7 @@ Every code that this specification assigns is listed below. Codes beginning with
 | `H0320` | A structure or enumeration that contains itself by value. |
 | `H0321` | A module-level constant whose value depends on itself. |
 | `H0322` | A field type that the `bits`, `overlay` or `packed` layout does not allow, including an overlay field type that contains a type parameter and a packed field with alignment above 1 whose type needs a cleanup function, or unused bits of a `bits` structure that are not declared. |
-| `H0323` | An entry function whose signature is not the one its target requires, or a trap handler whose signature differs from `function never name(diagnostics.trapinfo information)`. |
+| `H0323` | An entry function whose signature is not the one its target requires, a `main` with parameters or a result type other than `nothing`, or a trap handler whose signature differs from `function never name(diagnostics.trapinfo information)`. |
 | `H0324` | A parameter default that is not a compile-time constant, or a parameter with a default before one without. |
 | `H0325` | A function without a body outside an interface or a `foreign` declaration. |
 | `H0326` | A second `create` function for one type, or a call of `create` other than through a type call. |

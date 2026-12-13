@@ -549,3 +549,22 @@ The environment did not let the reviewer write its report into the review folder
 | 14 | Non-blocking | 9.26 | Windows batch files run through the command interpreter, which reinterprets arguments. | Arguments are quoted for the standard parser, batch files are refused with `invalidinput`, and the safety claim says so. |
 
 The strict rebuild passed: 349 pages, 173 code blocks validated, and 46 validator tests.
+
+## Cycle 19
+
+The reviewer stopped once on a usage limit and was resumed with the same two files after the limit reset. The environment did not let it write its report into the review folder, so it returned the report as its answer.
+
+**Verdict:** no sign-off, with 2 blocking and 6 non-blocking findings. The reviewer found no dash characters, no forbidden content, every diagnostic code defined and used, 49 keywords as stated, all 407 exported names flatlowercase, the content hash and the target totals correct, every worked example's line and column correct, and confirmed every external claim it checked.
+
+| # | Severity | Location | Finding | Resolution |
+|---|---|---|---|---|
+| 1 | Blocking | 4.18, 9.17, 9.18, 9.27 | Type parameters that occur only in another type parameter's function-type bound, such as the result of `threads.spawn`, were never inferred. | Once a type parameter bounded by a function type is determined, its bound is matched against the callable's signature, before skipped arguments are typed. |
+| 2 | Blocking | 6.6, 9.4, 9.13 | The overloading rule of cycle 18 forbade pairs that the library declares, such as `feed` for `integer` and for `optional of integer`. | Only unifiable first parameters are forbidden; a call selects an exact match first and otherwise the one function its argument reaches by a coercion. |
+| 3 | Non-blocking | 5.7, 6.2, 7.4 | The order of destruction and region release was unstated. | Deferred statements, then destruction, then release, for blocks and for statements' temporaries. |
+| 4 | Non-blocking | 7.5, 5.11 | Default symbol names were unspecified. | Names begin with `_H` and encode package, module, name and type arguments; identical specializations are merged as link-once definitions. |
+| 5 | Non-blocking | 5.7, 7.5, 1.5, B.1 | Region costs assumed plain thread-local access. | Apple targets add one call per function; Android targets require API level 29, with native thread-local storage; B.1 records both. |
+| 6 | Non-blocking | 6.3, 4.18, 7.11, H0323 | The signature and exit status of `main` were unspecified. | No parameters, result `nothing`, optional `fails`; status 0 on return; other signatures are `H0323`. |
+| 7 | Non-blocking | 3.4.2 | The list of unmarked modes was incomplete. | Limited to call arguments, with the other unmarked loans listed. |
+| 8 | Non-blocking | 9.4 | `pragma assume` was said to assert properties it cannot. | Only `sendable` and `shareable` can be asserted. |
+
+The strict rebuild passed: 349 pages, 173 code blocks validated, and 46 validator tests. The build's lint caught a type parameter name in prose that reads as a language name, which was put in code form before the final build.

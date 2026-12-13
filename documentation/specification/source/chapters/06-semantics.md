@@ -29,7 +29,7 @@ function string sizename(integer bytes)
 
 **Cleanup.** A module may declare `function cleanup(edit T value)` for a structure or enumeration type T that it declares. When a value of T is destroyed, its cleanup function runs, then its fields are destroyed. A type with a cleanup function is not copyable. A cleanup function cannot fail and cannot be called directly; it runs exactly once for each value that is destroyed. Because the language calls it on its own, it may not be an `unchecked function` (`H0330`).
 
-**Order.** Local values are destroyed in reverse order of declaration when their block ends, after the block's deferred statements have run. Temporaries are destroyed at the end of the statement that created them, in reverse order of creation. Fields are destroyed in reverse declaration order, and array elements from the last to the first. A moved value is not destroyed by its old place ([Section 5.4](#ownership){.xref}).
+**Order.** Local values are destroyed in reverse order of declaration when their block ends, after the block's deferred statements have run and before the block's result region storage is released ([Section 5.7](#result-regions){.xref}). Temporaries are destroyed at the end of the statement that created them, in reverse order of creation, before the statement's storage is released. Fields are destroyed in reverse declaration order, and array elements from the last to the first. A moved value is not destroyed by its old place ([Section 5.4](#ownership){.xref}).
 
 **Ending a value without cleanup.** `memory.forget(take T value)` ends a value without running its cleanup function. It is checked code, because skipping cleanup can leak resources but cannot make memory unsafe.
 
@@ -80,7 +80,7 @@ port 8080
 
 **Cost.** A failable function returns its result and a discriminant together, in registers when they fit. Handling a failure costs one branch on the discriminant at each call site, which is what a hand-written error code costs. (G1)
 
-**`main`.** `main` may declare `fails E`. If it fails, the program writes `error:` followed by the error's text to standard error, when E is `printable`, and exits with status 1.
+**`main`.** The entry of a hosted program is the function `main`, which has no parameters and the result type `nothing`, never inferred; a program reads its arguments and environment through the `process` module. `main` may declare `fails E`. When it returns, the process exits with status 0; if it fails, the program writes `error:` followed by the error's text to standard error, when E is `printable`, and exits with status 1; `process.exit` ends the process with any other status. A `main` with parameters or with another result type is error `H0323`.
 
 ## Pattern matching {#pattern-semantics}
 
@@ -129,7 +129,7 @@ function main()
 
 **Operators.** An operator applied to values of a declared type calls the function of the corresponding prelude interface: `+` calls `add`, `-` calls `subtract`, `*` calls `multiply`, `/` calls `divide`, `%` calls `remainder`, unary `-` calls `negate`, `==` and `!=` call `equals`, and `<`, `<=`, `>` and `>=` call `compare`. Bitwise operators apply only to integer and vector types.
 
-**Names.** Within one module, two functions may share a name only if no argument can be passed to the first parameters of both: their types, with each function's type parameters standing for any type, may not unify, and neither may be reached from the other by an implicit coercion of [Section 4.18](#conversions){.xref}, other than the coercion from `never`. So `f(list of T x)` and `f(list of integer x)` may not share a name, nor may `f(view of T x)` and `f(array of (T, 4) x)` (`H0205`). A call selects among them by the type of its first argument, so that a module can declare `compare` for each of several types without any other form of overloading. When that type comes only from the call's context, as for a literal, the argument takes the default type of rule 5 of [Section 4.17](#inference){.xref} for the selection, so `hashing.feed(42, edit state)` selects the function for `integer`, and a call that then matches none of the functions is error `H0301`. Functions named `create` are the one exception: a module declares at most one `create` per type it declares, it is selected by its result type, and it is called only through type calls (`H0326`; [Section 3.4](#calls){.xref}).
+**Names.** Within one module, two functions may share a name only if their first parameter types, with each function's type parameters standing for any type, do not unify, so `f(list of T x)` and `f(list of integer x)` may not (`H0205`). A call selects among them by the type of its first argument, so that a module can declare `compare` for each of several types without any other form of overloading: it selects the function whose first parameter type that type matches without a coercion, of which there is at most one, and otherwise the one function whose first parameter it reaches by an implicit coercion of [Section 4.18](#conversions){.xref}; a call that reaches none, or several, is error `H0301`. So the prelude declares `format` for arrays and for views, and an array selects the first, and `hashing` declares `feed` for `integer` and for `optional of integer`, and an `integer` selects the first. When the type of the first argument comes only from the call's context, as for a literal, the argument takes the default type of rule 5 of [Section 4.17](#inference){.xref} for the selection, so `hashing.feed(42, edit state)` selects the function for `integer`. Functions named `create` are the one exception: a module declares at most one `create` per type it declares, it is selected by its result type, and it is called only through type calls (`H0326`; [Section 3.4](#calls){.xref}).
 
 ## Compile-time evaluation {#compile-time}
 
@@ -242,7 +242,7 @@ A declaration is visible only inside its module unless it is marked `export`. Fi
 
 Modules of one package may import each other in cycles, because every module's interface consists of declared signatures. Packages form an acyclic graph (`H0204`). There are no module initializers: every module-level value is computed at compile time, so the order of modules has no effect at run time.
 
-A name is looked up in the enclosing blocks from the innermost outward, then among the module's declarations, then among imported names, then in the prelude. Two declarations of one name in one scope are error `H0205`, except functions whose first parameters no argument can match together ([Section 6.6](#generic-semantics){.xref}).
+A name is looked up in the enclosing blocks from the innermost outward, then among the module's declarations, then among imported names, then in the prelude. Two declarations of one name in one scope are error `H0205`, except functions whose first parameter types do not unify ([Section 6.6](#generic-semantics){.xref}).
 
 ## Foreign function interface {#ffi}
 

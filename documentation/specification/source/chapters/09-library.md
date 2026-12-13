@@ -186,7 +186,7 @@ true
 
 ## Standard interfaces {#standard-interfaces}
 
-The prelude declares the interfaces that the language itself relies on. The compiler derives `copyable`, `sendable`, `shareable`, `unanchored` and `plain`; they have no functions, and a program cannot declare conformance to them except through `pragma assume` ([Section 6.8](#concurrency){.xref}).
+The prelude declares the interfaces that the language itself relies on. The compiler derives `copyable`, `sendable`, `shareable`, `unanchored` and `plain`; they have no functions, and a program cannot declare conformance to them. Only `sendable` and `shareable` can be asserted, with `pragma assume` ([Section 6.8](#concurrency){.xref}); `copyable`, `unanchored` and `plain` are always derived.
 
 ```huros
 export interface equatable of T
