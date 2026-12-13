@@ -1,6 +1,6 @@
 name: atomics
 layer: freestanding
-availability: every target that provides atomic operations up to 64 bits, which Appendix B records as assumed for every target in the matrix; 128-bit atomics where `target.hasfeature("atomic128")` holds
+availability: every target that provides atomic operations up to 64 bits, which Appendix B records as assumed for every target in the matrix other than BPF; on the BPF targets only 32-bit and 64-bit integers and pointers, without `maximum` and `minimum` (`H0207`); 128-bit atomics where `target.hasfeature("atomic128")` holds
 depends: []
 summary: Atomic integers, booleans and pointers with explicit memory orderings, and fences.
 description: |

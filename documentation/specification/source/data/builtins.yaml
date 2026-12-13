@@ -126,7 +126,7 @@ functions:
     compiletime: "yes"
     safety: none
   - signature: function editview of T regionview(unsignedinteger count, T value) where T is copyable
-    semantics: A fresh editview of `count` copies of `value` in the result region ([Section 5.7](#result-regions){.xref}). The size in bytes is `count` times the size of `T`, and the allocation compares it with the space between the region's top and its limit without wrapping around, so no `count` can make it reach past the limit.
+    semantics: A fresh editview of `count` copies of `value` in the result region ([Section 5.7](#result-regions){.xref}). The size in bytes is `count` times the size of `T`, and the allocation compares it with the space between the region's top and its limit without wrapping around, so no `count` can make it reach past the limit. A `count` of zero uses no storage and gives an empty editview whose start is not zero, on every thread.
     allocation: the result region
     failure: trap `T0002` when the size in bytes overflows `unsignedinteger`, and `T0005` when it does not fit between the region's top and its limit
     complexity: linear in `count`

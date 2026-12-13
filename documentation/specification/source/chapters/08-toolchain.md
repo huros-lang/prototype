@@ -140,9 +140,11 @@ huros check --report checks
 huros check --target aarch64-unknown-none --report unchecked --report layout
 ```
 
+In a package named `example` whose `increases.huros` holds the rejected function of [Section 5.12](#example-forbid){.xref} without its `pragma checks forbid` line, so that its checks are residual instead of errors, and whose `parse.huros` has one more residual check, the first command prints:
+
 ```output
-increases.huros line 5 column 12: bounds check; needed index + 1 < values.length
-increases.huros line 6 column 13: overflow check on count + 1; no upper bound on count
+increases.huros line 4 column 12: bounds check; needed index + 1 < values.length
+increases.huros line 5 column 13: overflow check on count + 1; no upper bound on count
 parse.huros line 41 column 20: overflow check on count + width; no bound on width
 3 residual checks in package example
 ```
@@ -548,7 +550,7 @@ Every code that this specification assigns is listed below. Codes beginning with
 | `H1008` | A package that contains a symbolic link or a file path that is not valid UTF-8. |
 | `W0101` | An identifier that differs from a reserved word only in letter case. |
 | `W0102` | An identifier that has the form of a sized type name with an invalid width, such as `int1`. |
-| `W0205` | A declaration that shadows a prelude name. |
+| `W0205` | A module-level declaration that hides a prelude function, type or constant other than an interface member. |
 | `W0302` | An implicit copy larger than 256 bytes. |
 | `W0314` | An unreachable `case`. |
 | `W0901` | A use of a deprecated declaration. |

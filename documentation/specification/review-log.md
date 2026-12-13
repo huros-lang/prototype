@@ -568,3 +568,22 @@ The reviewer stopped once on a usage limit and was resumed with the same two fil
 | 8 | Non-blocking | 9.4 | `pragma assume` was said to assert properties it cannot. | Only `sendable` and `shareable` can be asserted. |
 
 The strict rebuild passed: 349 pages, 173 code blocks validated, and 46 validator tests. The build's lint caught a type parameter name in prose that reads as a language name, which was put in code form before the final build.
+
+## Cycle 20
+
+The reviewer stopped once on a usage limit and was resumed with the same two files after the limit reset. The environment did not let it write its report into the review folder, so it returned the report as its answer.
+
+**Verdict:** no sign-off, with 3 blocking and 5 non-blocking findings. Two blocking findings were holes in the safety argument, each with a short accepted program that read freed memory. The reviewer found no dash characters and no forbidden content, correct sample indentation, the content hash, check values and status totals correct, and confirmed every external claim it checked.
+
+| # | Severity | Location | Finding | Resolution |
+|---|---|---|---|---|
+| 1 | Blocking | 5.5, 5.6, 5.8, glossary | A value moved out of a `take` parameter into a local carried only a symbolic anchor, which gave no root, so a loan of a local could be stored through an edit loan it held into the caller's place. | A place reached through an edit loan, editview or `editdynamic` value whose anchors include the contents of a parameter or captured variable has the outer root, which R8 and R10 treat like a parameter. A rejected worked example and the soundness outline cover it. |
+| 2 | Blocking | 5.6, 5.8, 6.5 | An owned closure capture counted as a local for stores, so it could keep a loan of one call's locals for the next call. | An owned capture counts as a captured variable for what may be stored into it and as a local for what may refer to it, and it is used at every exit. A rejected worked example shows the case. |
+| 3 | Blocking | 5.7, 5.1, 9.2 | A zero-byte allocation on a thread without a region handed out address 0. | Such a thread's top and limit are 4096, so a zero-byte allocation receives a non-zero address and any other allocation traps; every zero-byte allocation hands out a non-zero top. |
+| 4 | Non-blocking | 6.8, 9.11, B.2 | BPF has no 8-bit or 16-bit atomics and no atomic minimum or maximum. | Recorded as verified, and those are `H0207` on BPF. |
+| 5 | Non-blocking | 2.5, 8.13 | W0205 fired on parameters, locals and conformance functions. | It covers only module-level declarations that hide a prelude function, type or constant other than an interface member. |
+| 6 | Non-blocking | 1.7, 4.18, 6.3 | `main`'s result type was both inferred and never inferred. | It is inferred by rule 6 and must be `nothing`. |
+| 7 | Non-blocking | 8.5 | The report sample showed a check that the example's pragma makes an error. | The sample uses the version without the pragma, with its line numbers. |
+| 8 | Non-blocking | 9.13 | `feed` listed two of its integer functions. | The family for every integer type is stated. |
+
+The strict rebuild passed: 354 pages, 181 code blocks validated, and 46 validator tests.

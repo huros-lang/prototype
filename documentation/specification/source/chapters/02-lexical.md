@@ -132,7 +132,7 @@ Identifiers are case-sensitive: `Count`, `count` and `COUNT` are three names. `x
 
 **Naming convention.** Keywords, builtins, type names, standard library modules, functions and methods are **flatlowercase**: all lowercase with words joined and no separators, as in `unsignedinteger8`, `elseif` and `readwritelock`. This is a convention for the language and library surface. The compiler does not apply it to programs.
 
-**Prelude names.** The names declared by the prelude ([Section 9.2](#builtins){.xref}), such as `print`, `view` and `optional`, are not reserved. A declaration may reuse one; warning `W0205` reports the shadowing.
+**Prelude names.** The names declared by the prelude ([Section 9.2](#builtins){.xref}), such as `print`, `view` and `optional`, are not reserved. A declaration may reuse one. Warning `W0205` reports a module-level declaration that hides a prelude function, type or constant other than a member of an interface; parameters, locals and the functions that satisfy an interface's requirements, such as a `format` that makes a type `printable`, never produce it, because they hide nothing that the rest of the module would otherwise mean.
 
 ## Keywords {#keywords}
 

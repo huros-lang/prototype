@@ -81,7 +81,7 @@ The loans of a call are created after all arguments are evaluated, immediately b
 
 **Mutability.** Assigning a place and taking an edit loan of it need a **mutable** place (`H0409`). A local declared with `variable`, an `edit` or `take` parameter, a parameter that received an exclusive value, and a variable captured for editing are mutable, and so are the fields and elements of a mutable place. The referent of an edit loan and the elements of an editview are mutable when the path that reaches the loan or editview starts at a local of the function, whatever its binding, at a temporary, or at one of the mutable parameters and captures above, and goes only through fields, elements, edit loans and editviews. A path through a read loan, a view, a `read`-mode parameter passed by a loan, or a variable captured for reading never gives a mutable place, even when it reaches an edit loan or editview: reading a value that holds an edit loan gives read access only.
 
-**Roots.** The **[roots]{.ix data-term="root of a place"}** of a place are the locals, parameters and captured variables whose values a write to the place can change. A place that does not go through a loan or an editview has one root: the name it starts from. A place that goes through a loan or an editview v also has as roots the roots of the place of every loan in the anchor set of v ([Section 5.6](#anchors){.xref}). After `constant slot = edit holder`, the place `slot.label` therefore has the roots `slot` and `holder`; in the same way, a `for edit` loop variable, an editview and a loan returned by a function with a `from` clause are rooted in the places they were taken from. Storing a value, and every other change of anchors, applies to all roots of a place (rules R6 and R8).
+**Roots.** The **[roots]{.ix data-term="root of a place"}** of a place are the locals, parameters and captured variables whose values a write to the place can change. A place that does not go through a loan or an editview has one root: the name it starts from. A place that goes through a loan or an editview v also has as roots the roots of the place of every loan in the anchor set of v ([Section 5.6](#anchors){.xref}). After `constant slot = edit holder`, the place `slot.label` therefore has the roots `slot` and `holder`; in the same way, a `for edit` loop variable, an editview and a loan returned by a function with a `from` clause are rooted in the places they were taken from. Some loans come from outside the function inside a value: the symbolic anchor **the contents of** a parameter or a captured variable ([Section 5.8](#formal-rules){.xref}) stands for whatever the caller, or the closure's creator, provided, which may include edit loans of its own places. A place that goes through an edit loan, an editview or an `editdynamic` value whose anchor set contains such a symbolic anchor therefore also has the **[outer root]{.ix}**, which stands for those places: it outlives everything the function creates, whichever local now holds the value, so a value moved out of a `take` parameter into a local still writes to the caller's places ([Section 5.12](#example-moved-writer){.xref}). Storing a value, and every other change of anchors, applies to all roots of a place (rules R6 and R8).
 
 ## Anchors and the from clause {#anchors}
 
@@ -138,13 +138,13 @@ Because `nexttoken` declares `from state.source`, each word depends on `text` an
 
 **Interior mutability.** A type has **interior mutability** when it contains `memory.cell`, one of the atomic and synchronization types of the `atomics` and `sync` modules, or a shared owner, `memory.shared` or `memory.atomicshared`, whose reference count changes when it is cloned through a read loan; these are the only values that can change through a read loan, and the compiler recognizes them structurally. This is the one definition that the rest of the specification uses, for copyability ([Section 4.6](#structure-types){.xref}), module-level constants (`H0314`) and the marking of read-loan parameters ([Section 7.5](#backend){.xref}). `hardware.register` does not have interior mutability: it changes only through edit loans, and it is not copyable for its own reason. Every one of these types requires its contents to be `unanchored`, and so do the types through which several owners or endpoints share one value (`memory.shared`, `memory.atomicshared` and the channel endpoints of `sync`). A value stored through a read loan therefore never depends on storage other than static storage, whichever closure, field or loan the store goes through, so no anchors flow through read loans and none need to be tracked. A program that needs to keep loans or views in mutable shared state keeps them in a place it edits instead.
 
-Inside a function, a place rooted in a parameter or a captured variable outlives the function's locals, the loans the call made of its parameters and the region storage the function allocates. A value that depends on a loan of a local or on the loan of a parameter therefore cannot be stored there (`H0416`), and neither can a fresh value (`H0408`). Inside a closure, a variable that the closure captured by ownership, through its `take` clause, is part of the closure's state and is destroyed with it, so for this rule, for returns (R7) and for regions (R10) it counts as a local of the closure: a loan of it, or of a part of it, cannot leave the closure ([Section 5.12](#example-owned-capture){.xref}). Checked code never assigns a module-level variable, and the type of every module-level variable is unanchored ([Section 3.2.6](#binding-declarations){.xref}); a value given to a thread that may outlive its creator must be `unanchored` as well ([Section 6.8](#concurrency){.xref}). (G2, G3)
+Inside a function, a place rooted in a parameter, in a captured variable or in the outer root outlives the function's locals, the loans the call made of its parameters and the region storage the function allocates. A value that depends on a loan of a local or on the loan of a parameter therefore cannot be stored there (`H0416`), and neither can a fresh value (`H0408`). Inside a closure, a variable that the closure captured by ownership, through its `take` clause, is part of the closure's state: it outlives each call of the closure and is destroyed with the closure. It therefore counts as a captured variable for what may be stored into it, so it never receives a loan of a call's locals or parameters, or a fresh value ([Section 5.12](#example-owned-capture-store){.xref}), and as a local of the closure for what may refer to it, so a loan of it, or of a part of it, is never returned (R7) or stored into a place that outlives the closure (R8) ([Section 5.12](#example-owned-capture){.xref}). Checked code never assigns a module-level variable, and the type of every module-level variable is unanchored ([Section 3.2.6](#binding-declarations){.xref}); a value given to a thread that may outlive its creator must be `unanchored` as well ([Section 6.8](#concurrency){.xref}). (G2, G3)
 
 ## Result regions {#result-regions}
 
 Every thread has a **[result region]{.ix}**: a contiguous block of memory used as a stack, with a base, a current top and a limit. Values whose size is known only at run time and that must outlive the function that computes them are stored there: text produced by interpolation, strings and views returned by functions without a `from` clause, and storage requested with `regionview`.
 
-**Allocation** of n bytes with alignment a computes the padding p, from 0 to a minus 1, that rounds the top up to a multiple of a. It traps with `T0005` when p is greater than the limit minus the top, or when n is greater than the limit minus the top minus p; otherwise it advances the top by p plus n and hands out the n bytes that start p bytes above the old top. The top never exceeds the limit, so neither subtraction wraps around, and no size, however large, passes the test. **Release** sets the top back to a recorded mark. Both are a handful of instructions and need no locking, because only the code of the region's own thread allocates in it, never a handler that interrupts that code (see below).
+**Allocation** of n bytes with alignment a computes the padding p, from 0 to a minus 1, that rounds the top up to a multiple of a. It traps with `T0005` when p is greater than the limit minus the top, or when n is greater than the limit minus the top minus p; otherwise it advances the top by p plus n and hands out the n bytes that start p bytes above the old top. The top never exceeds the limit, so neither subtraction wraps around, and no size, however large, passes the test. An allocation of zero bytes hands out the rounded top without advancing it, which is never zero, since no region starts at address zero. **Release** sets the top back to a recorded mark. Both are a handful of instructions and need no locking, because only the code of the region's own thread allocates in it, never a handler that interrupts that code (see below).
 
 **Which storage lives how long.** A value created in the region during a statement belongs to an **owner**, a block or statement determined at compile time:
 
@@ -160,7 +160,7 @@ A region value may not reach a place that has among its roots a parameter, a cap
 
 <!-- generate: region-diagram -->
 
-**Sizes.** On hosted targets the main thread's region reserves 8 MiB of address space by default, committed as it is used; the manifest field `build.resultregion` changes it ([Section 8.7](#manifest){.xref}). WebAssembly cannot reserve address space without committing it, so on WebAssembly targets the region is a block of linear memory of that size, obtained at start-up. Threads created by the `threads` module have regions of 1 MiB by default, which the manifest field `build.threadregion` changes. A thread that the program did not create, such as a system thread that calls a Huros function through a foreign callback, has no region: its top and limit are zero, so an allocation on it traps with `T0005` unless it happens during a call of a function with `pragma region`, described below, such as the callback that foreign code called. The runtime never creates a region that the program did not ask for, and does no work when such a thread ends. Such a thread needs no stack limit on hosted targets, whose stacks end in guard pages, and on WebAssembly every thread enters through the runtime's thread start, which sets its limit. On freestanding targets the default size is zero, which disables the region: every operation in the program that would allocate in it, including one in a function with `pragma region`, is error `H0408` until the manifest gives a size, and the storage is then a static array. GPU kernel modules and BPF programs have no region whatever the manifest or `pragma region` says ([Section 6.12](#hardware){.xref}).
+**Sizes.** On hosted targets the main thread's region reserves 8 MiB of address space by default, committed as it is used; the manifest field `build.resultregion` changes it ([Section 8.7](#manifest){.xref}). WebAssembly cannot reserve address space without committing it, so on WebAssembly targets the region is a block of linear memory of that size, obtained at start-up. Threads created by the `threads` module have regions of 1 MiB by default, which the manifest field `build.threadregion` changes. A thread that the program did not create, such as a system thread that calls a Huros function through a foreign callback, has no region: its top and limit both hold the address 4096, which the initial values of thread-local storage give every thread, so outside a call of a function with `pragma region`, described below, such as the callback that foreign code called, an allocation of one byte or more on it traps with `T0005`, and one of zero bytes with an alignment of at most 4096 receives that address, which is not zero, and uses no storage. The runtime never creates a region that the program did not ask for, and does no work when such a thread ends. Such a thread needs no stack limit on hosted targets, whose stacks end in guard pages, and on WebAssembly every thread enters through the runtime's thread start, which sets its limit. On freestanding targets the default size is zero, which disables the region: every operation in the program that would allocate in it, including one in a function with `pragma region`, is error `H0408` until the manifest gives a size, and the storage is then a static array. GPU kernel modules and BPF programs have no region whatever the manifest or `pragma region` says ([Section 6.12](#hardware){.xref}).
 
 **Handlers and `pragma region`.** The top and the limit are ordinary memory of their thread, and the compiler treats them as it treats any memory that only one thread uses: it may keep the top in a register, merge the writes of two allocations into one, and move a write of the top past the accesses to the storage that the write hands out or releases. An interrupt or signal handler that allocated in the region of the code it interrupted could therefore overwrite storage that is still in use. No handler does so. An interrupt handler, and every function it calls, may allocate in the region only when the handler has `pragma region` ([Section 6.12](#hardware){.xref}), and a foreign callback that can interrupt other code, such as a signal handler, takes on the same rule as part of its obligation ([Section 6.10](#ffi){.xref}).
 
@@ -188,7 +188,7 @@ The checks of this chapter run on the flow IR of each function ([Section 7.3](#i
 - for every local, parameter and captured variable, its **anchor set**, a set whose members are loans, region anchors and symbolic anchors. Each parameter passed by a loan has the symbolic anchor **the loan of the parameter**, which stands for the caller's loan of the argument, and each parameter and captured variable has the symbolic anchor **the contents of** it, which stands for the anchor set of the value the caller provided;
 - the set of **live** loans: a loan is live at a point if some local, parameter or captured variable whose anchor set contains it, directly or through another live loan, is used at that point or later.
 
-Two kinds of use are implicit. Destroying a value whose type, or the type of one of its components, has a cleanup function calls that function with the value in `edit` mode, wherever the value is destroyed: at the end of its scope, when it is assigned over, at the end of the statement for a temporary, and when the remaining fields of a partly moved value are destroyed. The rules for calls apply at each of these points, R6 included, so a place that the cleanup function can edit through an edit loan the value holds gains the value's anchors there ([Section 5.12](#example-cleanup-store){.xref}). Every `edit` parameter, every parameter that received an exclusive value and every variable captured for editing is used at every exit of the function, because the caller continues to use it; a value stored into one of them therefore keeps its loans live until the function returns.
+Two kinds of use are implicit. Destroying a value whose type, or the type of one of its components, has a cleanup function calls that function with the value in `edit` mode, wherever the value is destroyed: at the end of its scope, when it is assigned over, at the end of the statement for a temporary, and when the remaining fields of a partly moved value are destroyed. The rules for calls apply at each of these points, R6 included, so a place that the cleanup function can edit through an edit loan the value holds gains the value's anchors there ([Section 5.12](#example-cleanup-store){.xref}). Every `edit` parameter, every parameter that received an exclusive value, every variable captured for editing and every variable captured by ownership is used at every exit of the function, because the caller, or the next call of the closure, continues to use it; a value stored into one of them therefore keeps its loans live until the function returns.
 
 Liveness is computed backward over the graph and the other components forward, to a fixed point. The rules below must hold at every point; each names the diagnostic for its violation.
 
@@ -201,9 +201,9 @@ Liveness is computed backward over the graph and the other components forward, t
 | R5 Lend for editing | The place is full and mutable, and no live loan overlaps it, where a range of elements overlaps every element and range that shares an element with it. | `H0402`, `H0403`, `H0409` |
 | R6 Call | Arguments satisfy R3, R4 or R5 for their modes; no two arguments overlap if either is in `edit` mode, and no edit loan of the call overlaps a loan held by another argument's value. The result's anchors are those given in [Section 5.6](#anchors){.xref}. The edited places of the call are the places passed in `edit` mode or re-lent and every place that an argument value of any mode, or the callee, can edit through an edit loan it holds, directly or inside another value, which includes every variable that a closure among them captures for editing. Every root of each edited place gains the anchors of every argument value and of the callee, except an edit loan of the root, or of a part of it, that is the call's only edit access to the root, and except when the root's type is unanchored. Nothing needs to be recorded for places with interior mutability, whose contents are unanchored ([Section 5.6](#anchors){.xref}). | `H0404` |
 | R7 Return | With a `from` clause, the returned value's anchors are static or covered by the clause; without one, they are static, the caller's region, or the contents of parameters whose types contain a type parameter that occurs in the result type, counting a parameter of a type parameter bounded by a function type whose result type mentions it. They never include a loan of a local, including the storage of any parameter, whatever its mode and however it received its argument, a variable that a closure captured by ownership, and a thread-local variable, nor the loan of a parameter that the clause does not name, which is the loan the caller made of its argument. | `H0407`, `H0415` |
-| R8 Store | Storing a value into a place, and adding anchors to it by R6, adds the anchors to the anchor set of every root of the place. When a root is a parameter or a variable captured by a loan, the anchors may not include a loan of a local or the loan of a parameter, because the place outlives both; the storage of a parameter, a variable that a closure captured by ownership and a thread-local variable count as locals. | `H0416` |
+| R8 Store | Storing a value into a place, and adding anchors to it by R6, adds the anchors to the anchor set of every root of the place. When a root is a parameter, a captured variable, whether captured by a loan or by ownership, or the outer root, the anchors may not include a loan of a local or the loan of a parameter, because the place outlives both; a loan of the storage of a parameter, of a variable that the closure captured by ownership or of a thread-local variable counts as a loan of a local. | `H0416` |
 | R9 Destroy | When a place is destroyed, no live loan overlaps it. | `H0405` |
-| R10 Region | Every root of a place whose anchor set contains a region anchor is a local declared inside the owner of that region value, and the owner lies within the innermost loop body around the allocation. | `H0408` |
+| R10 Region | Every root of a place whose anchor set contains a region anchor is a local declared inside the owner of that region value, and the owner lies within the innermost loop body around the allocation; a parameter, a captured variable of either kind and the outer root never are. | `H0408` |
 | R11 Thread boundary | A value passed to a parameter bounded by `sendable`, `shareable` or `unanchored` satisfies the bound ([Section 6.8](#concurrency){.xref}). | `H0601`, `H0602`, `H0603` |
 | R12 Unchecked | An operation listed in [Section 5.11](#unchecked){.xref} occurs in an unchecked context. | `H0801` |
 
@@ -216,7 +216,7 @@ Liveness is computed backward over the graph and the other components forward, t
 - **I5.** For any two threads, the loans each holds on places reachable from the other are read loans of shareable types, or the places are disjoint.
 - **I6.** Every flow fact that the rules of [Section 5.10.1](#flow-facts){.xref} give at a point of a function holds whenever execution reaches that point.
 
-The initial state satisfies I. Each rule establishes that the corresponding step preserves I: R1, R4 and R5 preserve I1 and I2 at the point a loan is created; R2, R3 and R9 ensure that no action invalidates storage that a live loan refers to; R6 and R7 carry anchors across calls so that I3 holds in the caller, whichever way the callee can edit: through `edit` arguments, through re-lent exclusive values, or through edit loans inside moved or copied arguments and inside the callee, and the implicit uses at function exit make the callee's view of liveness agree with the caller's; R8 records every place that can reach a stored value through its roots and keeps loans of locals and parameters out of places that outlive them, which includes loans of thread-local variables, whose instances are destroyed when their thread ends; R10 ensures that region storage referenced by a live value is never released, and the rules for handler code and `pragma region` ensure that no code that interrupts another allocates in its region, so the region holds exactly what the interrupted code's own allocations and releases leave in it; R11 establishes I5 when values cross between threads, and the rule for module-level variables ([Section 3.2.6](#binding-declarations){.xref}) establishes it for the one kind of place that every thread can name; checked operations can only produce valid values, which gives I4; the flow-fact rules give I6, because checked code changes a term only by an assignment, a loan or a move, which those rules track, and unchecked code writes a local only where the rules keep no facts about it; and every residual run-time check stops execution before an operation that would break I. Statements 1 to 7 of [Section 5.1](#safety-guarantee){.xref} follow from I; I6 is what makes it sound to omit the checks that the facts prove. This argument is a proof outline: the rules have not been mechanised for Huros, and [Appendix B](#feasibility){.xref} records that status.
+The initial state satisfies I. Each rule establishes that the corresponding step preserves I: R1, R4 and R5 preserve I1 and I2 at the point a loan is created; R2, R3 and R9 ensure that no action invalidates storage that a live loan refers to; R6 and R7 carry anchors across calls so that I3 holds in the caller, whichever way the callee can edit: through `edit` arguments, through re-lent exclusive values, or through edit loans inside moved or copied arguments and inside the callee, and the implicit uses at function exit make the callee's view of liveness agree with the caller's; R8 records every place that can reach a stored value through its roots and keeps loans of locals and parameters, including loans of thread-local variables, whose instances are destroyed when their thread ends, out of every place that outlives them: places rooted in parameters and captured variables, the owned captures of a closure, which outlive each of its calls, and the caller's places that a value received by ownership can write through the loans it holds, which the outer root stands for; R10 ensures that region storage referenced by a live value is never released, and the rules for handler code and `pragma region` ensure that no code that interrupts another allocates in its region, so the region holds exactly what the interrupted code's own allocations and releases leave in it; R11 establishes I5 when values cross between threads, and the rule for module-level variables ([Section 3.2.6](#binding-declarations){.xref}) establishes it for the one kind of place that every thread can name; checked operations can only produce valid values, which gives I4; the flow-fact rules give I6, because checked code changes a term only by an assignment, a loan or a move, which those rules track, and unchecked code writes a local only where the rules keep no facts about it; and every residual run-time check stops execution before an operation that would break I. Statements 1 to 7 of [Section 5.1](#safety-guarantee){.xref} follow from I; I6 is what makes it sound to omit the checks that the facts prove. This argument is a proof outline: the rules have not been mechanised for Huros, and [Appendix B](#feasibility){.xref} records that status.
 
 ## Failure classes {#failure-classes}
 
@@ -801,6 +801,123 @@ function main()
 
 ```output
 kept
+```
+
+### A loan received by ownership {#example-moved-writer}
+
+A value that a function receives by ownership can hold edit loans of its caller's places. Moving it into a local does not make those places local: a place reached through such a loan has the outer root, which outlives the function ([Section 5.5](#loans){.xref}), so storing a loan of a local into it is rejected wherever the value now is.
+
+```huros-reject
+import memory
+from strings import text
+
+structure Holder
+    string label
+
+structure Writer
+    edit Holder target
+
+function poison(take Writer writer)
+    variable owned = text(memory.heap)
+    owned.append("temporary")
+    variable kept = move writer
+    kept.target.label = owned
+
+function main()
+    variable holder = Holder(label = "static")
+    poison(Writer(target = edit holder))
+    print(holder.label)
+```
+
+```diagnostic
+error H0416 in poison.huros at line 14, column 25
+  a view of owned is stored through kept into a place that poison's caller provided
+
+  13 |     variable kept = move writer
+     |                          ^^^^^^ holds an edit loan that the caller made
+  14 |     kept.target.label = owned
+     |                         ^^^^^ a local of poison, destroyed when it returns
+
+  why: kept holds writer's edit loan, so kept.target is rooted in the outer root
+  help: store a string that the caller provides, which outlives the call
+```
+
+```huros
+structure Holder
+    string label
+
+structure Writer
+    edit Holder target
+
+function relabel(take Writer writer, string label)
+    variable kept = move writer
+    kept.target.label = label
+
+function main()
+    variable holder = Holder(label = "static")
+    relabel(Writer(target = edit holder), "updated")
+    print(holder.label)
+```
+
+```output
+updated
+```
+
+### Keeping a loan in an owned capture {#example-owned-capture-store}
+
+A variable that a closure captures by ownership outlives each call of the closure, so it may not keep a loan of a call's locals: the next call would read storage that the previous call released ([Section 5.6](#anchors){.xref}).
+
+```huros-reject
+import memory
+from strings import text
+
+function calltwice(take F action) where F is edit function (string)
+    action("one")
+    action("two")
+
+function main()
+    variable previous = ""
+    function remember(string word) take previous
+        variable owned = text(memory.heap)
+        owned.append(word)
+        print(previous)
+        previous = owned
+    calltwice(move remember)
+```
+
+```diagnostic
+error H0416 in remember.huros at line 14, column 20
+  a view of owned is stored into previous, which remember keeps between its calls
+
+  10 |     function remember(string word) take previous
+     |                                         ^^^^^^^^ captured by ownership
+  14 |         previous = owned
+     |                    ^^^^^ destroyed when this call of remember returns
+
+  why: an owned capture outlives each call, so it may not hold a loan of a call's locals
+  help: make previous a text that owns its characters, and copy word into it
+```
+
+```huros
+import memory
+from strings import text
+
+function calltwice(take F action) where F is edit function (string)
+    action("one")
+    action("two")
+
+function main()
+    variable previous = text(memory.heap)
+    function remember(string word) take previous
+        print("{word} after [{previous}]")
+        previous.clear()
+        previous.append(word)
+    calltwice(move remember)
+```
+
+```output
+one after []
+two after [one]
 ```
 
 ### Passing an exclusive value to generic code {#example-generic-exclusive}

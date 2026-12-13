@@ -67,6 +67,8 @@ terms:
     definition: The transfer of ownership of a value out of a place, which leaves the place empty.
   - term: outcome
     definition: The value of a call to a failable function that was not handled at the call, with variants `success` and `failure`.
+  - term: outer root
+    definition: The root of a place reached through an edit loan, editview or `editdynamic` value that came into a function inside a value it received; it stands for the caller's places and outlives everything the function creates.
   - term: owner
     definition: 'For a value in a result region, the block or statement whose end releases its storage: the outermost block that declares a local place the value is stored in; for a value returned from a function or reported with fail, the calling statement in the caller, to which the same rules then apply; or else the statement that created it.'
   - term: package
@@ -86,7 +88,7 @@ terms:
   - term: result region
     definition: A per-thread stack of memory that holds values of run-time size returned from functions; each value's storage is released when its owner ends. A function with `pragma region` runs with a region of its own in its stack frame.
   - term: root
-    definition: Of a place, a local, parameter or captured variable whose value a write to the place can change; a place reached through a loan or editview is also rooted in the places that loan was taken from.
+    definition: Of a place, a local, parameter or captured variable whose value a write to the place can change; a place reached through a loan or editview is also rooted in the places that loan was taken from, and, when the loan came into the function inside a value, in the outer root.
   - term: sendable
     definition: A type whose values may move to, or be edited by, another thread.
   - term: shareable
