@@ -112,7 +112,7 @@ Compiling a module writes an **interface file** next to its object file. It cont
 - the effect summary of every function that an importer can call, directly or through the generic and inline bodies above ([Section 7.4](#flow-analyses){.xref});
 - a content hash of everything above.
 
-An importing module is recompiled only when the hash of an interface it uses changes, so editing the body of a non-generic function recompiles that module alone. Interface files are an implementation artefact; their binary format is versioned with the compiler and is not part of the language.
+Everything except the effect summaries is written once the module is type-checked, so that importers can start, and the summaries are added after specialization; the hash covers both. An importing module is recompiled only when the hash of an interface it uses changes, so editing the body of a non-generic function recompiles that module alone, unless the edit changes the function's effect summary, which also recompiles the modules that import it. Interface files are an implementation artefact; their binary format is versioned with the compiler and is not part of the language.
 
 ## Runtime support library {#runtime-support}
 

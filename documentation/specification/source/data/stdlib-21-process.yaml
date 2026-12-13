@@ -76,11 +76,11 @@ functions:
       true
   - name: spawn
     signature: export function child spawn(string program, view of string arguments) fails io.error
-    semantics: Starts a program with arguments; the child inherits the standard streams. The program is looked up in the directories of `PATH` when it contains no separator.
-    errors: "`notfound`, `permissiondenied` and other `io.error` values."
+    semantics: Starts a program with arguments; the child inherits the standard streams. The program is looked up in the directories of `PATH` when it contains no separator. On Windows, where a child receives one command line and splits it itself, each argument is quoted by the rules of the system's standard command-line parser, and a program that resolves to a file whose name ends in `.bat` or `.cmd`, in any letter case, is refused with `invalidinput`, because Windows runs such a file through its command interpreter, which splits the line by other rules. A program that must run a batch file starts the command interpreter itself and builds that command line in its own code.
+    errors: "`notfound`, `permissiondenied`, `invalidinput` for a batch file on Windows, and other `io.error` values."
     complexity: the system's process creation time
     allocation: an operating system process
-    safety: Arguments are passed as a list and never through a shell, so no argument is interpreted as a command.
+    safety: Arguments are passed as a list and never through a shell; on Windows they are quoted for the standard command-line parser and batch files are refused, so no argument is interpreted as a command.
     imports: [io]
     example: |
       if target.os != windows
@@ -127,7 +127,7 @@ functions:
     errors: "as `spawn`; `invalidinput` for an environment entry without `=`."
     complexity: the system's process creation time
     allocation: an operating system process, and a pipe for each piped stream
-    safety: Arguments are passed as a list and never through a shell, so no argument is interpreted as a command.
+    safety: Arguments are passed as a list and never through a shell; on Windows they are quoted for the standard command-line parser and batch files are refused, so no argument is interpreted as a command.
     imports: [io, memory]
     example: |
       if target.os != windows

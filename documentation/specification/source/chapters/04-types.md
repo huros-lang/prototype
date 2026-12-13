@@ -208,7 +208,7 @@ The complete list of implicit coercions follows. No other conversion happens wit
 
 ## Arithmetic and overflow {#arithmetic}
 
-Arithmetic operators apply to two operands of the same numeric type and produce that type. `+`, `-` and `*` on integers produce the mathematical result when it is in range and otherwise trap with `T0002`. Division `/` rounds toward zero and `%` gives a remainder with the sign of the dividend; a zero divisor traps with `T0003`, and the signed minimum divided by -1 traps with `T0002`. Negating the signed minimum traps with `T0002`. Negation is not defined on unsigned types (`H0301`).
+Arithmetic operators apply to two operands of the same numeric type and produce that type. `+`, `-` and `*` on integers produce the mathematical result when it is in range and otherwise trap with `T0002`. Division `/` rounds toward zero and `%` gives a remainder with the sign of the dividend; a zero divisor traps with `T0003`, and the signed minimum divided by -1 traps with `T0002`. The remainder of the signed minimum divided by -1 is 0, since it fits the type, in plain code and inside each of the three forms below; because the remainder instructions of some processors fault on that pair, the code generator tests for a divisor of -1 when the divisor is not a constant. Negating the signed minimum traps with `T0002`. Negation is not defined on unsigned types (`H0301`).
 
 `<<` and `>>` shift by an amount of any unsigned integer type; an amount equal to or greater than the bit width traps with `T0010`. Shifts are bit operations: bits shifted out are discarded, `>>` on signed types copies the sign bit, and `>>` on unsigned types inserts zeros. `&`, `|`, `^` and `~` apply to integers of the same type.
 
@@ -216,9 +216,9 @@ Three builtin forms change the overflow behaviour of every operator written dire
 
 | Form | `+ - *` and negation | Division | Shift amount out of range |
 |---|---|---|---|
-| `wrapping(e)` | modulo 2^N | minimum divided by -1 gives minimum; zero divisor traps | the amount is reduced modulo the width |
-| `saturating(e)` | clamped to the range of the type | minimum divided by -1 gives maximum; zero divisor traps | traps |
-| `checked(e)` | the whole form yields `none` | the whole form yields `none` | the whole form yields `none` |
+| `wrapping(e)` | modulo 2^N | minimum divided by -1 gives minimum, and its remainder 0; zero divisor traps | the amount is reduced modulo the width |
+| `saturating(e)` | clamped to the range of the type | minimum divided by -1 gives maximum, and its remainder 0; zero divisor traps | traps |
+| `checked(e)` | the whole form yields `none` | the whole form yields `none`, except that the remainder of minimum divided by -1 is 0 | the whole form yields `none` |
 
 `checked(e)` has type `optional of T` where T is the type of e.
 
@@ -258,4 +258,4 @@ The Huros layout is fully specified and minimises padding without the programmer
 
 ### Enumeration layout {#enumeration-layout}
 
-An enumeration has a discriminant followed by storage for the largest payload. With `pragma representation`, the discriminant has the given integer type and is at offset 0, and a payload-free enumeration is exactly that integer. Without it, the layout of an enumeration is implementation-defined: a compiler may, for example, store the discriminant in bits that no payload value uses, so programs that depend on the layout use `pragma representation`. The enumeration layout in the figures above is that of the reference compiler, which places the smallest unsigned integer type that can number the variants first. The following representations are guaranteed for every compiler: `optional of T` has the size and representation of T, with `none` as the all-zero address, when T is a `pointer`, a loan, a view, an editview, a `string`, an erased function value, a `dynamic` value or `memory.box`. These guarantees let foreign signatures use `optional of pointer of T` for nullable addresses. (G4)
+An enumeration has a discriminant followed by storage for the largest payload. With `pragma representation`, the discriminant has the given integer type and is at offset 0, and a payload-free enumeration is exactly that integer. Without it, the layout of an enumeration is implementation-defined: a compiler may, for example, store the discriminant in bits that no payload value uses, so programs that depend on the layout use `pragma representation`. The enumeration layout in the figures above is that of the reference compiler, which places the smallest unsigned integer type that can number the variants first. The following representations are guaranteed for every compiler: `optional of T` has the size and representation of T, with `none` as the all-zero address, when T is a `pointer`, a loan, a view, an editview, a `string`, an erased function value, a `dynamic` value, a `foreignfunction` or `memory.box`. These guarantees let foreign signatures use `optional of pointer of T` for nullable addresses and `optional of foreignfunction of S` for callbacks that may be absent. (G4)

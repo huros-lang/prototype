@@ -148,8 +148,9 @@ def pipeline_diagram(data: dict) -> str:
     column, centres = boxes_column(stages, 20, 20, 330, 34, 10)
     side = [
         (centres[2], "interface files read"),
-        (centres[3], "interface files written"),
+        (centres[3], "interface signatures written"),
         (centres[5], "diagnostics, check and audit reports"),
+        (centres[6], "effect summaries added to interface files"),
         (centres[7], "DWARF or CodeView"),
         (centres[10], "executable, library, or object"),
     ]

@@ -2,7 +2,7 @@
 
 ## Commands {#commands}
 
-The toolchain is one executable, `huros`, with a small set of commands. Every command takes an optional **source**: a `.huros` file, or a directory containing a manifest. Without one, the current directory is used.
+The toolchain is one executable, `huros`, with a small set of commands. The commands that work on a package, `compile`, `run`, `test`, `check`, `document` and `clean`, take an optional **source**: a `.huros` file, or a directory containing a manifest. Without one, the current directory is used, and so it is for `fetch`, which works on the package in the current directory. `new` takes the name of the package to create, `format` the files and directories to rewrite, and `targets` and `languageserver` take no source.
 
 - When the source is a directory with `huros.toml`, the command applies to that package.
 - When the source is a file, the file is compiled as a single-module program that may import only the standard library. Its **source root** is the directory that contains it.

@@ -77,6 +77,7 @@ The forms are distinguished by these rules, applied to each physical line outsid
 4. **Multi-line form.** `comment` is the only token on its line. The comment body is every following physical line that is blank or indented more than the `comment` line, up to the first non-blank line indented the same or less. The body must contain at least one non-blank line; an empty body is error `H0004`.
 5. A trailing `comment` with no text after it is error `H0004`. This rule removes the only possible ambiguity: without it, the indented lines after `function f() comment` could be either the comment body or the function body.
 6. Inside brackets only the single-line and trailing forms may appear. A multi-line comment that starts inside brackets is error `H0004`.
+7. Lines are read once, from the top of the file. Inside the text of a comment, including a multi-line body, neither `comment` nor `documentation` begins anything, and the same holds inside documentation text ([Section 2.4](#documentation){.xref}).
 
 ## Documentation {#documentation}
 
@@ -199,7 +200,7 @@ Any other escape is error `H0017`. A brace that is not escaped starts or ends in
 
 **[Interpolation]{.ix}** inserts the text of a value into a string. A hole is an expression between braces, optionally followed by `as` and a format specification: `"total {count}"`, `"{address as hex width 8 zeropad}"`. The expression in a hole is an ordinary expression and may itself contain string literals. An empty hole is error `H0018`.
 
-Interpolation is validated entirely at compile time: the expression in each hole is parsed and type-checked like any other expression, its type must satisfy the `printable` interface ([Section 9.4](#standard-interfaces){.xref}), and every format word must apply to that type. A literal with at least one hole produces a new `string` in the result region of the enclosing statement ([Section 5.7](#result-regions){.xref}); when the string is passed straight to `print`, `printerror` or a writer and every hole has a type whose formatting the prelude provides, such as a number, a `string` or a character, the string is never built: the text is formatted directly into the destination, which runs no program code, allocates nothing in the result region and so has no `region` check ([Section 5.10.2](#residual-checks){.xref}). When any hole's type has a `format` or `debugformat` written in Huros, the string is always built completely in the result region first, after every hole has been evaluated ([Section 6.1](#evaluation-order){.xref}), so that code never runs while the destination is being written or its lock is held.
+Interpolation is validated entirely at compile time: the expression in each hole is parsed and type-checked like any other expression, its type must satisfy the `printable` interface ([Section 9.4](#standard-interfaces){.xref}), and every format word must apply to that type. A literal with at least one hole produces a new `string` in the result region of the enclosing statement ([Section 5.7](#result-regions){.xref}); when the string is passed straight to `print`, `printerror` or a writer and every hole has a type whose formatting the prelude provides, such as a number, a `string` or a character, the string is never built: the text is formatted directly into the destination, which runs no program code, allocates nothing in the result region, even for a hole with `right` or `center` alignment, and so has no `region` check ([Section 5.10.2](#residual-checks){.xref}). When any hole's type has a `format` or `debugformat` written in Huros, the string is always built completely in the result region first, after every hole has been evaluated ([Section 6.1](#evaluation-order){.xref}), so that code never runs while the destination is being written or its lock is held.
 
 | Format words | Applies to | Effect |
 |---|---|---|
@@ -214,7 +215,7 @@ Interpolation is validated entirely at compile time: the expression in each hole
 | `debug` | all | The structural form produced by the type's `debugformat` function. |
 | `quoted` | `string`, `character` | Adds quotation marks and writes escapes for control characters. |
 
-A format word that does not apply to the hole's type, two base words, or two alignment words in one hole are error `H0311`. Without format words, integers print in decimal, and floating-point values print the shortest decimal text that converts back to the same value, with at least one digit after the decimal point, as in `2500.0` and `0.1`.
+A format word that does not apply to the hole's type, two base words, or two alignment words in one hole are error `H0311`. Without format words, integers print in decimal, and floating-point values print their shortest digits, in positional notation with at least one digit after the decimal point, as in `2500.0` and `0.1`, or with an exponent for very large and very small values, as in `1e17`; [Section 9.4](#standard-interfaces){.xref} gives the exact rule.
 
 ### Characters and bytes {#character-literals}
 

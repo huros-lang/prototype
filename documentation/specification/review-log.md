@@ -524,3 +524,28 @@ The environment did not let the reviewer write its report into the review folder
 | 16 | Non-blocking | 1.2, 3.7, 3.4.2 | Pragma scopes disagreed with the assumption pragma definition, and a sentence about properties was wrong. | Aligned and reworded. |
 
 The strict rebuild passed: 346 pages, 173 code blocks validated, and 46 validator tests. The build's lint caught one forbidden language name in a new sentence, which was reworded before the final build.
+
+## Cycle 18
+
+The environment did not let the reviewer write its report into the review folder, so it returned the report as its answer.
+
+**Verdict:** no sign-off, with 1 blocking and 13 non-blocking findings. The reviewer found no dash characters and no forbidden content, all 425 exported library names flatlowercase, the grammar closed, every diagnostic code defined and used, every library entry complete, every recomputed output correct, including the content hash, the check values and the layout figures, and confirmed every external claim it checked.
+
+| # | Severity | Location | Finding | Resolution |
+|---|---|---|---|---|
+| 1 | Blocking | 3.3.4, 3.3.5, 6.4 | A guarded case counted toward exhaustiveness, so a function could fall off its end when the guard was false. | Only unguarded cases count, a match over other subject types needs `else`, every accepted match runs one of its blocks, and the subject lists agree. |
+| 2 | Non-blocking | 6.4 | Whether bindings move before a guard runs was unstated. | A guard sees read loans; parts move only once it holds. |
+| 3 | Non-blocking | 3.3.3, 5.10.1 | Where `continue` goes in a `repeat` loop was unstated. | To the `until` condition, whose names must be initialized at every `continue` (`H0501`); the loop-head rule covers `repeat`. |
+| 4 | Non-blocking | A.1, 2.3 | `documentation` inside a comment body was claimed as documentation. | One scan from the top; inside either body neither word begins anything. The validator already worked this way. |
+| 5 | Non-blocking | 4.20, 9.2 | The remainder of the signed minimum divided by -1 was unspecified. | It is 0 in plain code and in all three forms, with the code generator testing for -1. |
+| 6 | Non-blocking | 6.6, 3.4.2 | Same-named functions whose first parameters can match one argument, and the method lookup fallback, were undefined. | Such pairs are `H0205`; method lookup stays in the type's module when it declares the name. |
+| 7 | Non-blocking | 6.6 | An unrestricted type parameter passed to a restricted one was not covered. | `H0301` at the generic declaration unless the parameter is restricted or bounded by `copyable`. |
+| 8 | Non-blocking | 6.3 | The wording let a function with a `from` clause report a fresh error. | Reworded to match 5.6 and `H0415`. |
+| 9 | Non-blocking | 2.9.5, 9.4 | The text of floating-point values was not exact. | Shortest digits, the switch to exponent form outside exponents -5 to 16, and the forms of `scientific`, `precision` and `fixed` are defined; no example output changed. |
+| 10 | Non-blocking | 2.9.5, 9.4 | Direct formatting with right or centred alignment conflicted with collecting text in the region. | Prelude-formatted holes are measured without the region, using a stack buffer sized at compile time. |
+| 11 | Non-blocking | 6.10, 4.21.3 | `optional of foreignfunction of S` was missing from two lists. | Added to both. |
+| 12 | Non-blocking | 7.1, 7.4, 7.10 | Interface files were written before effect summaries existed. | Summaries are added after specialization, the figure shows both steps, and the recompilation claim is qualified. |
+| 13 | Non-blocking | 8.1 | Not every command takes a source. | Each command's argument is stated. |
+| 14 | Non-blocking | 9.26 | Windows batch files run through the command interpreter, which reinterprets arguments. | Arguments are quoted for the standard parser, batch files are refused with `invalidinput`, and the safety claim says so. |
+
+The strict rebuild passed: 349 pages, 173 code blocks validated, and 46 validator tests.
