@@ -41,6 +41,17 @@ The flow checker runs the following analyses on each function's flow IR. The fir
 4. **Region placement.** For each allocation in the result region, the analysis finds its owner ([Section 5.7](#result-regions){.xref}). It inserts a mark at the entry and a release at each exit of every block and statement that allocates, except along paths that return a fresh value and in blocks and statements that contain an allocation owned by an enclosing block, which release nothing.
 5. **Flow facts.** A forward analysis over difference-bound matrices computes the facts of [Section 5.10](#reconciliation){.xref}. The transfer functions are the rules given there, the join is the element-wise maximum of bounds, which keeps closed sets closed, adding a fact uses the incremental shortest-path update, and loop heads are widened in the order that section defines. Accesses and operations proved safe lose their check sites; the remaining check sites are what `huros check --report checks` prints and what `pragma checks forbid` rejects.
 
+**Effect summaries.** A few rules concern everything that a function can reach, not only its signature: handler code ([Section 6.12](#hardware){.xref}), kernel code (`H0809`), BPF programs (`H0812`), trap handlers (`H0811`) and emulated atomic widths in code that a handler of an exception that cannot be masked reaches (`H0207`). For them the compiler computes an **[effect summary]{.ix}** of every function, which records whether a call of it can:
+
+- allocate in the result region, or call through a function value or a `dynamic` value, without first entering a function with `pragma region`, which is what handler code may not do;
+- call through a function value or a `dynamic` value at all;
+- reach a cycle of calls;
+- reach `hardware.enableinterrupts` or `hardware.restoreinterrupts`;
+
+and which atomic widths it can use, where a call through a value counts as using every width. A function's summary combines what its own body does with the summaries of the functions it calls directly. Within a package, the compiler computes summaries over the package's call graph, taking each cycle of calls together, after specializing the generic functions it uses, so that calls of function-typed parameters are direct. The summaries of other packages' functions come from their interface files ([Section 7.10](#interface-files){.xref}), so no callee body from another package is examined and the analysis stays modular.
+
+**Stack bounds.** Whether a trap handler fits its trap stack, and a BPF program its 512 bytes, is known only after code generation. On freestanding and BPF targets the compiler therefore produces the final code itself: it performs any link-time optimization in its own process, as it does on Apple targets ([Section 7.8](#lto){.xref}), and passes ordinary object files to LLD, so it sees the calls each function makes and the frame size that LLVM gives it, which LLVM reports in a stack size section on ELF targets and as an analysis remark on every target. It adds the frame sizes along those calls, which for these functions form no cycle and contain no call through a value, together with the stack use that the support package records for each runtime builtin the code calls, and reports `H0811` and `H0812` then. `huros check` stops before code generation and so does not report these two limits. A BPF program is compiled as one unit, with every function it calls marked for inlining whatever the profile, so each can be inlined into it, whichever package defines it.
+
 ## Backend {#backend}
 
 The backend uses **LLVM 23**, whose first release, 23.1.0, was published on 25 August 2026. The compiler links LLVM as a library through the interface LLVM provides for bindings from other languages, which LLVM's developer policy keeps stable where it can but does not guarantee. The compiler pins one LLVM release per Huros release, so code generation does not change with the host's LLVM installation, and any change to the interface is absorbed when the pin moves. LLVM provides code generation for every architecture in the target matrix: x86, AArch64 (including arm64e, arm64_32 and Arm64EC), ARM and Thumb, RISC-V, PowerPC, SystemZ, LoongArch, MIPS, SPARC, BPF, NVPTX and WebAssembly ([Chapter 11](#ci){.xref}).
@@ -71,7 +82,7 @@ The emitter produces DWARF version 5 for ELF and Mach-O targets, with separate d
 
 ## Link-time optimization {#lto}
 
-With thin or full link-time optimization, object files contain LLVM bitcode, and LLD optimizes across modules and packages at link time. Because link-time optimization requires the linker and the compiler to agree on the LLVM version, Huros does not rely on linker plug-ins for Apple targets, whose system linker embeds its own LLVM: on those targets the compiler merges and optimizes the bitcode of the whole program itself and passes ordinary object files to the linker.
+With thin or full link-time optimization, object files contain LLVM bitcode, and LLD optimizes across modules and packages at link time. Because link-time optimization requires the linker and the compiler to agree on the LLVM version, Huros does not rely on linker plug-ins for Apple targets, whose system linker embeds its own LLVM: on those targets the compiler merges and optimizes the bitcode of the whole program itself and passes ordinary object files to the linker. It does the same on freestanding and BPF targets, where it needs the final code to bound the stack ([Section 7.4](#flow-analyses){.xref}).
 
 ## Cross-compilation {#cross-compilation}
 
@@ -98,6 +109,7 @@ Compiling a module writes an **interface file** next to its object file. It cont
 - the checked representation of exported generic declarations and of functions marked for cross-module inlining, so importers can specialise and inline them;
 - the values of exported compile-time constants and the layout of exported types;
 - the conformance table of the module's types and interfaces;
+- the effect summary of every function that an importer can call, directly or through the generic and inline bodies above ([Section 7.4](#flow-analyses){.xref});
 - a content hash of everything above.
 
 An importing module is recompiled only when the hash of an interface it uses changes, so editing the body of a non-generic function recompiles that module alone. Interface files are an implementation artefact; their binary format is versioned with the compiler and is not part of the language.
@@ -115,7 +127,7 @@ A freestanding program links only the builtins it uses and a trap path that call
 
 ## Reproducible builds {#reproducible-builds}
 
-Given the same sources, lockfile, toolchain version, target and profile, `huros compile` produces bit-identical outputs on any host. Apple targets are linked with the system linker and SDK of the installed Xcode ([Section 7.9](#cross-compilation){.xref}), so for them the Xcode version is a further input: their outputs are bit-identical for the same Xcode version, which the build records in its reports. The compiler:
+Given the same sources, lockfile, toolchain version, target and profile, `huros compile` produces bit-identical outputs on any host. Apple targets are linked with the system linker and SDK of the installed Xcode ([Section 7.9](#cross-compilation){.xref}), so for them the Xcode version is a further input: their outputs are bit-identical for the same Xcode version, which the build records in its reports. In the same way, the version of the Cygwin toolchain's linker is a further input for the Cygwin target, and the version of the system linker for an illumos or Solaris target that LLD does not support, and the build records both. The compiler:
 
 - writes no timestamps, host names or user names into outputs, and uses the `SOURCE_DATE_EPOCH` environment variable where a format requires a date;
 - records source paths in debug information relative to the package root under a fixed prefix;

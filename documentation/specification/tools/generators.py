@@ -10,6 +10,7 @@ from errors import BuildError
 from hurosparse import ALIASES, KEYWORDS, HurosSyntaxError, parse_source
 
 RAW_BLOCKS: list[str] = []
+PRINTED_SIGNATURES: set[str] = set()
 INLINE_CODE = re.compile(r"`([^`]+)`")
 XREF = re.compile(r"\[([^\]]*)\]\(#([a-z0-9-]+)\)\{\.xref\}")
 STATUS_LABELS = {
@@ -24,6 +25,16 @@ def raw(fragment: str) -> str:
     """Registers an HTML fragment and returns the placeholder paragraph that build.py replaces."""
     RAW_BLOCKS.append(fragment)
     return f"\n\nRAWHTMLPLACEHOLDER{len(RAW_BLOCKS) - 1:05d}\n\n"
+
+
+def signature_box(text: str) -> str:
+    """
+        A box of one or more signatures. It is a pre element, because the HTML
+        parser of the build keeps whitespace exactly only inside pre elements,
+        and build.py checks that the box shows exactly the text registered here.
+    """
+    PRINTED_SIGNATURES.add(text)
+    return f'<pre class="api-signature">{highlight.highlight_huros(text)}</pre>'
 
 
 def inline(text: str) -> str:
@@ -393,7 +404,7 @@ def render_type_entries(module: dict) -> str:
         items.append(
             '<div class="api api-type">'
             f'<span class="ix" data-term="{html.escape(name)} ({module["name"]} type)"></span>'
-            f'<div class="api-signature">{highlight.highlight_huros(declaration)}</div>'
+            f"{signature_box(declaration)}"
             f'<p>{inline(entry["semantics"])}</p></div>'
         )
     for entry in module.get("constants") or []:
@@ -401,7 +412,7 @@ def render_type_entries(module: dict) -> str:
         items.append(
             '<div class="api api-type">'
             f'<span class="ix" data-term="{html.escape(entry["name"])} ({module["name"]} constant)"></span>'
-            f'<div class="api-signature">{highlight.highlight_huros(declaration)}</div>'
+            f"{signature_box(declaration)}"
             f'<p>{inline(entry["semantics"])}</p></div>'
         )
     return "".join(items)
@@ -455,10 +466,9 @@ def render_function_entry(module: dict, entry: dict, catalog: dict, known: set[s
     related = related_signatures(entry, f"stdlib {module['name']}.{entry['name']}")
     related_html = ""
     if related:
-        lines = "\n".join(highlight.highlight_huros(signature) for signature in related)
         related_html = (
             '<p class="api-related">The following functions have the same documentation, apart from their names and types:</p>'
-            f'<div class="api-signature">{lines}</div>'
+            + signature_box("\n".join(related))
         )
     markers = "".join(
         f'<span class="ix" data-term="{html.escape(name)} ({module["name"]})"></span>'
@@ -467,7 +477,7 @@ def render_function_entry(module: dict, entry: dict, catalog: dict, known: set[s
     return (
         '<div class="api">'
         f"{markers}"
-        f'<div class="api-signature">{highlight.highlight_huros(signature)}</div>'
+        f"{signature_box(signature)}"
         f'<p class="api-semantics">{inline(entry["semantics"])}</p>'
         f"{related_html}"
         f'<table class="api-facts">{facts_html}</table>'

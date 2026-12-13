@@ -6,7 +6,7 @@ The library has three layers. Each module belongs to one layer and may depend on
 
 - **Core** is always present. It contains the prelude and the compile-time `target` module, both of which every module can use without an import. It uses no operating system and never allocates on the heap or through an allocator; the exceptions are `print` and `printerror`, which exist only on hosted targets. Interpolation and `regionview` place fresh values in the result region ([Section 5.7](#result-regions){.xref}), which is not an allocator.
 - **Freestanding** modules need only memory and the processor. They are available on every target, including firmware, kernels, UEFI applications, GPU kernels and WebAssembly without a system interface. Functions in them that need an operating system, such as the heap allocator, say so in their entries.
-- **Hosted** modules need an operating system: files, sockets, processes, threads, clocks and standard streams. They are available on every hosted target ([Section 8.8](#target-names){.xref}); on WebAssembly with WASI they are available to the extent the WASI version provides the underlying interfaces, and the remaining functions report `io.error.unsupported`. Interfaces of the operating system that these modules do not cover are reached through foreign declarations ([Section 6.10](#ffi){.xref}).
+- **Hosted** modules need an operating system: files, sockets, processes, threads, clocks and standard streams. They are available on every hosted target ([Section 8.8](#target-names){.xref}); on WebAssembly with WASI they are available to the extent the WASI version provides the underlying interfaces, and the remaining functions report `io.error.unsupported`, or, when they cannot fail, are unavailable (`H0207`) or give the value that their entry states, as each module's availability line says. Interfaces of the operating system that these modules do not cover are reached through foreign declarations ([Section 6.10](#ffi){.xref}).
 
 <!-- generate: layering-diagram -->
 
@@ -48,6 +48,8 @@ The **prelude** declares the composite type constructors (`view`, `editview`, `a
 | `volatileload`, `volatilestore` | as `load` and `store` | the same as a volatile access of exactly the width of T, never merged, split or removed | as `load` and `store`; the address may be a device address |
 | `offset` | `unchecked function pointer of T offset(pointer of T place, integer count) where T is type` | the address `count` elements of T further, which may be negative | the result lies within the same allocation, or one element past its end |
 | `fromaddress` | `unchecked function pointer of T fromaddress(unsignedinteger value) where T is type`, called as `pointer of T.fromaddress(value)` | the pointer with that address | `value` is not zero, and is aligned for T when the pointer is used |
+
+**Foreign function values.** A `foreignfunction of S` has one prelude member, `unchecked function foreignfunction of S fromaddress(unsignedinteger value)`, called as `foreignfunction of S.fromaddress(value)`, which gives the value with that address. A value is called like a function, in an unchecked context. Both obligations are those of [Section 5.11](#unchecked){.xref}, and [Section 6.10](#ffi){.xref} shows a call through a firmware table.
 
 **Examples of the prelude.** The first program uses the builtins that check, stop or evaluate at compile time; the branches that would call `trap` and `unreachable` do not run.
 

@@ -1,6 +1,6 @@
 name: process
 layer: hosted
-availability: hosted targets; `spawn`, `spawnwith` and `currentdirectory` are unavailable on WASI and Emscripten, where they report `unsupported`
+availability: hosted targets; `spawn`, `spawnwith` and `currentdirectory` compile on WASI and Emscripten but report `unsupported` there, so their examples run only on other systems, and `identifier`, which cannot fail, is not available there (`H0207`), since neither system has process identifiers of its own
 depends: [io]
 summary: Arguments, environment, exit, the current directory and child processes.
 description: |

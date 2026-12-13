@@ -364,6 +364,14 @@ sha256:8f46a10da0417f288605f7d9b22dd26adb55fe21d0f121adac2dcb060bbcb44f
 version = 1
 
 [[package]]
+name = "logging"
+source = "git+https://example.org/huros/logging"
+line = "0.4"
+tag = "v0.4.2"
+commit = "7c3e9a1f5b2d8c4e6a0f3b5d7e9c1a2b4d6f8e0a"
+content = "sha256:a1c3e5f7092b4d6f8a0c2e4f6b8d0a2c4e6f8b0d2a4c6e8f0b2d4a6c8e0f2b4d"
+
+[[package]]
 name = "textformat"
 source = "git+https://example.org/huros/textformat"
 line = "2"
@@ -381,6 +389,21 @@ requested = "1.0"
 selected = "1.0.3"
 commit = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d"
 content = "sha256:0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+
+[[package]]
+name = "vectors"
+source = "git+https://example.org/huros/vectors"
+line = "1"
+commit = "4f1c2a9e0d3b7c6a5f8e1d2c3b4a59687f6e5d4c"
+content = "sha256:e2d4f6a8c0b1d3f5a7c9e0b2d4f6a8c1e3b5d7f9a0c2e4b6d8f1a3c5e7b9d0f2"
+
+[[package]]
+name = "devicetree"
+source = "git+ssh://git@example.org/firmware/devicetree"
+line = "3"
+branch = "main"
+commit = "2e4a6c8e0f1b3d5f7a9c2e4b6d8f0a1c3e5b7d9f"
+content = "sha256:6b8d0f2a4c6e8b1d3f5a7c9e2b4d6f8a0c3e5b7d9f1a2c4e6b8d0f3a5c7e9b1d"
 
 [[package]]
 name = "shared"
@@ -455,7 +478,7 @@ Every code that this specification assigns is listed below. Codes beginning with
 | `H0309` | A literal outside the range of its type. |
 | `H0310` | A type that cannot be inferred. |
 | `H0311` | A format word that does not apply to the type, or two conflicting format words. |
-| `H0312` | Integer vector arithmetic outside `wrapping` or `saturating`. |
+| `H0312` | Integer vector `+`, `-`, `*` or negation outside `wrapping` or `saturating`, `/` on an integer vector, or `%` on any vector. |
 | `H0313` | A feature name that the compilation target does not define. |
 | `H0314` | A module-level constant or compile-time result whose type has interior mutability or contains an exclusive value. |
 | `H0315` | A compile-time argument outside the range the function allows. |

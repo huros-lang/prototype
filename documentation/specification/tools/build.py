@@ -367,6 +367,16 @@ def anchor_page_numbers(document) -> dict[str, int]:
     return pages
 
 
+def check_printed_signatures(soup: BeautifulSoup) -> None:
+    """Every signature box shows exactly the text that was validated, indentation included."""
+    boxes = soup.find_all(class_="api-signature")
+    if not boxes:
+        raise BuildError("no signature boxes found")
+    for box in boxes:
+        if box.name != "pre" or box.get_text() not in generators.PRINTED_SIGNATURES:
+            raise BuildError(f"a signature box differs from its validated text:\n{box.get_text()}")
+
+
 STRING_DELIMITERS = {'"', "{", "}"}
 
 
@@ -405,6 +415,7 @@ def build(output: Path, html_output: Path | None, draft: bool) -> None:
     body_html = substitute(body_html, "CODEBLOCKPLACEHOLDER", blocks)
     body_html = substitute(body_html, "RAWHTMLPLACEHOLDER", generators.RAW_BLOCKS)
     soup = BeautifulSoup(body_html, "html.parser")
+    check_printed_signatures(soup)
     check_symbol_table(soup)
     entries = number_headings(soup)
     resolve_cross_references(soup, draft)

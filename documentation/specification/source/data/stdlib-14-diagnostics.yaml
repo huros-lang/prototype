@@ -1,6 +1,6 @@
 name: diagnostics
 layer: freestanding
-availability: every target; `log`, `backtrace` and `debugprint` need a hosted target
+availability: every target; `log`, `backtrace` and `debugprint` need a hosted target, and on WebAssembly targets, which cannot walk their own stack, `backtrace` returns empty text, so its example runs only on the other hosted targets
 depends: []
 summary: Trap information for freestanding trap handlers, logging to standard error, backtraces and debug printing.
 description: |
@@ -37,7 +37,7 @@ functions:
       warning: disk almost full
   - name: backtrace
     signature: export function string backtrace()
-    semantics: The current call stack as text, one frame per line, with function names and source locations when debug information is present.
+    semantics: The current call stack as text, one frame per line, with function names and source locations when debug information is present. On WebAssembly targets the text is empty, because a WebAssembly program cannot read its own call stack.
     errors: none; without debug information the text contains addresses only
     complexity: linear in the stack depth
     allocation: the result region

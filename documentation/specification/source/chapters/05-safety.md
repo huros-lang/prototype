@@ -23,7 +23,7 @@ The guarantee rests on four assumptions.
 
 - **A1.** Every `unchecked` block, `unchecked` function and assumption pragma in P and its dependencies, including the standard library, meets the obligations of the operations it performs, and every linker script and start-up code that replaces the support package's describes the board and starts the program as the support package's would ([Section 5.11](#unchecked){.xref}). The audit report lists every one of them, so the assumption is a finite, enumerable list of code locations.
 - **A2.** Foreign code behaves as its declarations state and does not violate the guarantee on its own: code called through `foreign` declarations, and all other code in the libraries the program links, including their initializers and any symbols they define that the runtime or the system uses. In particular, a thread that foreign code creates and that calls into Huros has a stack that ends in a guard region, as the threads that the operating system creates by default do, and foreign code that calls a Huros function, through `pragma linkname` or a `foreignfunction` value, passes valid values of its parameter types, such as 0 or 1 for a `boolean` and a declared discriminant for an enumeration.
-- **A3.** The compiler, the linker, the runtime support library and the processor behave as specified.
+- **A3.** The compiler, the linker, the runtime support library and the processor behave as specified, and the processor implements every instruction set feature that the target's baseline and the `--cpu` option of the build select. Nothing checks this at start-up; a program that may run on processors without an optional feature tests it with `simd.supports` and uses `pragma targetfeature` functions only under that test ([Section 6.12](#hardware){.xref}).
 - **A4.** The operating system honours its documented interface, including memory protection.
 
 The guarantee does not cover:
@@ -38,7 +38,7 @@ The guarantee does not cover:
 
 ## Model overview {#model-overview}
 
-Huros obtains the guarantee with no garbage collector, no reference counts and no run-time ownership data. Each mechanism below is specific to Huros in the way it is combined and spelled; the third column states why the obvious conventional mechanism was not used. (G5)
+Huros obtains the guarantee with no garbage collector, no reference counts and no run-time ownership data. Four of the mechanisms below differ from the conventional ones in what they do, not only in how they are written: anchor sets, with one anchor per structure value and `from` clauses that name parameters in place of lifetime parameters; result regions whose storage owners the compiler infers, bounded by the loop rule; flow facts whose rules are fixed, so every compiler proves the same accesses and `pragma checks forbid` can require that a check is gone; and destruction placed statically after conditional moves, without run-time flags. The others combine known techniques. The third column states, for each, why the obvious conventional mechanism was not used. (G5)
 
 | Mechanism | Problem it solves | Conventional approach and why it was rejected |
 |---|---|---|
@@ -288,7 +288,7 @@ A programmer who needs exactly the machine code an expert would write has, in or
 3. `simd` vectors, atomics and the `hardware` module, which are checked interfaces to machine features;
 4. an `unchecked` block that states why an access is in range, using `uncheckedelement` or pointer operations. The guarantee then rests on that stated reason, which the audit report lists.
 
-No hardware capability is unavailable: inline assembly, arbitrary memory layouts, volatile access, calling conventions, symbol names, linkage and section placement are all reachable. Volatile access and calling conventions are reachable in checked code; symbol names, weak linkage and section placement of Huros definitions are audited assumption pragmas ([Section 5.11](#unchecked){.xref}), because a symbol can replace another at link time. (G1, G2, G4)
+No hardware capability is unavailable: inline assembly, arbitrary memory layouts, volatile access, calling conventions, calls of code at addresses that the system, a driver or the firmware provides, symbol names, linkage and section placement are all reachable. Volatile access and calling conventions are reachable in checked code; symbol names, weak linkage and section placement of Huros definitions are audited assumption pragmas ([Section 5.11](#unchecked){.xref}), because a symbol can replace another at link time. (G1, G2, G4)
 
 ## Unchecked code {#unchecked}
 
@@ -303,6 +303,8 @@ The following operations are allowed only in an **[unchecked]{.ix}** context, wh
 | Calling a `foreign` function or using a `foreign` variable | The foreign code matches its declaration and upholds the guarantee. |
 | Using an `unchecked function`, an unchecked interface member or a `foreign` function as a function value ([Section 4.12](#function-types){.xref}) | Every call made through the value, wherever it happens, meets the obligations of the function. |
 | Converting a function to `foreignfunction of S` ([Section 6.10](#ffi){.xref}) | Foreign code calls it only with valid arguments, and, when the call can interrupt other code, as a signal handler does, the function and everything it calls use only operations that are safe at that moment, which excludes allocators, locks and `print`, and allocation in the result region unless the function has `pragma region` ([Section 5.7](#result-regions){.xref}). |
+| `foreignfunction of S.fromaddress(n)` ([Section 6.10](#ffi){.xref}) | n is the entry of code that has exactly the signature S and the `system` convention, or on BPF targets the number of a kernel helper with that signature, for as long as the value is used. |
+| Calling a `foreignfunction of S` value | The code is called with valid arguments, on a thread that A2 describes, and behaves as A2 requires. |
 | Calling an `unchecked function` | The preconditions in its `safety` documentation hold. |
 | `assembly(...)` | The instructions respect the declared operands and clobbers, and the guarantee. |
 | Assigning a module-level variable, lending it for editing, moving out of it, or using one whose type is not shareable | No other use of the variable, by another thread, by an interrupt or signal handler, or through a loan that is still live, overlaps or runs concurrently with this one. |

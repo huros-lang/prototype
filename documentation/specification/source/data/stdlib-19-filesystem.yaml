@@ -1,6 +1,6 @@
 name: filesystem
 layer: hosted
-availability: hosted targets with a file system, including WASI with preopened directories
+availability: hosted targets with a file system, including WASI with preopened directories; `setreadonly` and `setmode` compile on WASI but report `unsupported` there, since WASI has no interface for permissions, so their example runs only on other systems
 depends: [io, memory, collections, time]
 summary: Files, metadata, directories and path manipulation.
 description: |
@@ -288,11 +288,11 @@ functions:
       3
   - name: setreadonly
     signature: export function setreadonly(string path, boolean readonly) fails io.error
-    semantics: Makes the file at `path` read-only, or writable again, on every system. `setmode` sets the permission bits of POSIX systems directly and reports `unsupported` on systems without them, such as Windows.
+    semantics: Makes the file at `path` read-only, or writable again, on every system except WASI, which has no interface for permissions. `setmode` sets the permission bits of POSIX systems directly and reports `unsupported` on systems without them, such as Windows.
     related:
       - name: setmode
         signature: export function setmode(string path, unsignedinteger32 mode) fails io.error
-    errors: "`notfound`, `permissiondenied`, `unsupported` for `setmode` without permission bits, or `error` from the system."
+    errors: "`notfound`, `permissiondenied`, `unsupported` for both on WASI and for `setmode` without permission bits, or `error` from the system."
     complexity: one system call
     allocation: none
     safety: none

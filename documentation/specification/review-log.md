@@ -497,3 +497,30 @@ The reviewer stopped twice on usage limits, once on the five-hour limit and once
 | 8 | Non-blocking | 9.14 | Randomness sources were missing for illumos, Solaris, Cygwin and Emscripten, and WASI versions were not separated. | Every hosted system has its source, WASI 0.1, 0.2 and 0.3 are given separately, and the request limits of `getentropy` and Solaris `getrandom` and the short reads of WASI 0.3 are handled. |
 
 The strict rebuild passed: 342 pages, 172 code blocks validated, and 46 validator tests.
+
+## Cycle 17
+
+The environment did not let the reviewer write its report into the review folder, so it returned the report as its answer. The author's session was restarted once while the fixes were in progress and continued from the saved working tree.
+
+**Verdict:** no sign-off, with 4 blocking and 12 non-blocking findings. The reviewer found no dash characters and no forbidden content, rebuilt the indentation of all 1,423 code blocks from glyph positions, recomputed the content-hash test vector and the target totals, found every pragma and diagnostic code defined, and confirmed every external claim it checked.
+
+| # | Severity | Location | Finding | Resolution |
+|---|---|---|---|---|
+| 1 | Blocking | 9.26, 1.3, B.1 | Two fields of `spawnoptions` were printed without indentation, so the printed signature was not valid Huros although the source was. | The cause was the build's HTML parser, which collapses whitespace between two tags everywhere except inside `pre` elements, so any signature line after a line ending in a highlighted word lost its indentation. Signatures are now `pre` elements, and the build fails unless the text of every signature box in the typeset document equals the text it validated; 1.3 and B.1 state this check. |
+| 2 | Blocking | 4.18, 2.9.1 | The fallback of `else`, parameter and field defaults, enumeration values and the operand of `fail` had no expected type, which made several samples ill-typed. | Rule 2 lists these positions and tuple literal elements, with an example. |
+| 3 | Blocking | 6.12, 6.13, 9.11, 7.4, 7.10, B.1 | The rules for handler code, kernel code, BPF programs, trap handlers and emulated atomics need facts about everything a function reaches, which the modular analysis did not provide. | Effect summaries are defined, computed per package and carried in interface files. Stack bounds are computed after code generation, where the compiler now produces the final code itself on freestanding and BPF targets; B.1 records both. |
+| 4 | Blocking | 6.10, 5.11, 6.12, 9.20 | No construct could call code at a run-time address, which the gpu module, the UEFI harness and BPF helpers need. | `foreignfunction of S.fromaddress` and calls of `foreignfunction` values are unchecked operations listed in 5.11, system-layout structures may hold such fields, and a UEFI console call is shown. BPF helper calls and map declarations are specified, and the gpu module states how it loads the driver. |
+| 5 | Non-blocking | 3.3.1 | H0307 literally rejected calls of result type `never` as statements. | Excluded. |
+| 6 | Non-blocking | 5.3 | The originality sentence undercut G5. | The four mechanisms that differ in substance are named. |
+| 7 | Non-blocking | 3.3.1, 1.5 | Assignment through a loan and rebinding of views look alike. | Recorded as a G3 against G6 trade-off with its justification. |
+| 8 | Non-blocking | 6.12 | Cortex-M processors ran Huros code on one core. | Boards whose cores can read their number from a register keep an array of per-core blocks, at one load per access. |
+| 9 | Non-blocking | 4.16, 4.19 | No coercion produced `editdynamic of I`. | An edit loan coerces to it. |
+| 10 | Non-blocking | 4.15 | Integer vector division, remainder, negation and shifts were unspecified. | Each is defined or rejected (`H0312`). |
+| 11 | Non-blocking | 9.4, 9.13 | Optionals were hashable without a feed. | The feed and its bytes are defined. |
+| 12 | Non-blocking | 9.1, 9.19, 9.24, 9.26 | WASI behaviour of functions without an interface there was undefined. | Each is stated, with the examples guarded by the availability lines. |
+| 13 | Non-blocking | 8.12 | The lockfile example omitted three of the manifest's dependencies. | It lists all six, in the canonical order. |
+| 14 | Non-blocking | 7.12, B.1 | Unpinned linkers for Cygwin, illumos and Solaris were unstated inputs to reproducibility. | Stated and recorded. |
+| 15 | Non-blocking | 5.2 | No assumption covered the processor's features. | A3 covers them, and no start-up check exists. |
+| 16 | Non-blocking | 1.2, 3.7, 3.4.2 | Pragma scopes disagreed with the assumption pragma definition, and a sentence about properties was wrong. | Aligned and reworded. |
+
+The strict rebuild passed: 346 pages, 173 code blocks validated, and 46 validator tests. The build's lint caught one forbidden language name in a new sentence, which was reworded before the final build.
