@@ -587,3 +587,26 @@ The reviewer stopped once on a usage limit and was resumed with the same two fil
 | 8 | Non-blocking | 9.13 | `feed` listed two of its integer functions. | The family for every integer type is stated. |
 
 The strict rebuild passed: 354 pages, 181 code blocks validated, and 46 validator tests.
+
+## Cycle 21
+
+The reviewer stopped once on a usage limit and was resumed with the same two files after the limit reset. The environment did not let it write its report into the review folder, so it returned the report as its answer.
+
+**Verdict:** no sign-off, with 1 blocking and 11 non-blocking findings. The reviewer could not construct a program that breaks the safety guarantee, and listed the attempts it made: thread groups across scopes, cleanup functions, values received by ownership, two-phase loans, the special layouts, `plain`, region values, handler code, closures, exclusive type arguments, derived thread properties, module-level state, emulated atomics, GPU outputs and guard types. It found no dash characters, no forbidden content, every diagnostic code defined and used, every library entry complete, the content hash, check values and target totals correct, every worked example's line and column correct, and confirmed every external claim it checked.
+
+The review loop pauses after this cycle at the author's direction, so that Huros can be implemented from the specification first. The findings below are open; they are resolved before the review cycles resume with cycle 22, and before the implementation of the parts they touch.
+
+| # | Severity | Location | Finding | Status |
+|---|---|---|---|---|
+| 1 | Blocking | 9.24, 1.5 | The filesystem module both rejects names that are not valid UTF-8 with `invalidinput` and reports them with U+FFFD in `name` and the exact bytes in `rawname`; 1.5 relies on the second. | Open. Keep the second behaviour everywhere, delete the `invalidinput` statements, and add a Linux example that opens an entry through `rawname` and `openraw`. |
+| 2 | Non-blocking | 9.28 | The sync introduction states a shareability rule that is false for `readwritelock` and the guards. | Open. Refer to the table of 6.8. |
+| 3 | Non-blocking | 4.12 | "Interrupt and kernel functions never become values" contradicts `hardware.handler`. | Open. |
+| 4 | Non-blocking | 3.4.2 | The list of unmarked arguments is false for read-mode and copied arguments. | Open. Limit it to edit loans and moves. |
+| 5 | Non-blocking | 4.13, 4.18, 6.6 | The meaning of assignment, binding and markers on places whose type is a type parameter instantiated with a loan type is unstated. | Open. State it, with an example. |
+| 6 | Non-blocking | 4.18, 7.10 | Interface files omit non-exported declarations that exported generic or inline bodies reach, the inlining mark is undefined, and rule 8 is false for them. | Open. |
+| 7 | Non-blocking | 8.11 | Dependency resolution is defined circularly. | Open. Define it as a monotone fixed point with its algorithm and termination. |
+| 8 | Non-blocking | 8.9, 8.11, 8.12 | A path dependency inside a package fetched from git is undefined. | Open. Resolve it inside the same repository and commit. |
+| 9 | Non-blocking | 2.4, 8.4 | How a documentation example of a user package is compiled is undefined. | Open. |
+| 10 | Non-blocking | B | Several external claims lack rows: OpenBSD system-call pinning, BPF helper numbers and the BTF map layout, the UEFI conventions, the Cortex-M exception frame, the `getentropy` and Solaris `getrandom` limits, and level-triggered readiness on event ports. | Open. |
+| 11 | Non-blocking | 7.5 | The `_H` symbol encoding is unspecified, and system libraries export names such as `_HUGE`. | Open. Specify a grammar that puts a digit after `_H`, and record the claim in B. |
+| 12 | Non-blocking | 7.11, 9.23, 9.25 | A write to a closed pipe or socket raises SIGPIPE, which ends a POSIX process instead of reporting `brokenpipe`. | Open. Ignore the signal in the start-up glue, suppress it on sockets, and restore the default in children. |
